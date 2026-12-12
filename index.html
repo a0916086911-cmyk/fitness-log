@@ -158,6 +158,13 @@
 
   /* Exercise card */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
+  .card.item-done{background:#2b2b2e;border-color:#2b2b2e;color:#e8e8ea}
+  .card.item-done .sec-label,.card.item-done .alt-label,.card.item-done .rl-memo-label{color:#b9b9bf}
+  .card.item-done .memo,.card.item-done .record-line{background:#3a3a3f;color:#e8e8ea;border-color:#4a4a50}
+  .add-rec-row{display:flex;gap:8px;align-items:stretch}
+  .add-rec-row .add-rec-btn{flex:1}
+  .done-mark-btn{flex:none;border:1.5px solid var(--done);background:transparent;color:var(--done);border-radius:12px;padding:0 16px;font-size:15px;font-weight:900;cursor:pointer}
+  .done-mark-btn.on{background:var(--done);color:#fff}
   .name-label{font-size:13px;font-weight:900;color:var(--blue-ink);margin:0 0 6px 38px}
   .card-top{display:flex;gap:8px;align-items:center}
   .card-top .no{
@@ -460,7 +467,7 @@
     return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""] };
   }
   function newItem(){
-    return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false };
+    return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false };
   }
 
   function normRecord(r){
@@ -507,7 +514,8 @@
       records: [],
       alts: [],
       curId: it.curId || uid(),
-      curIsAlt: !!it.curIsAlt
+      curIsAlt: !!it.curIsAlt,
+      doneMark: !!it.doneMark
     };
     var recs = Array.isArray(it.records) ? it.records : [];
     item.records = recs.map(normRecord);
@@ -934,6 +942,7 @@
         if(!flushEditing()){ render(); return; }
         armConfirm(btn, "確認完成「" + step().label + "」？再按一次", function(){
           var finishedLabel = step().label;
+          cat().items.forEach(function(it){ it.doneMark = false; });
           state.completed[state.activeStep] = true;
           state.activeStep = nextIdx;
           if(!Array.isArray(state.trainDays)) state.trainDays = [];
@@ -991,7 +1000,7 @@
 
   function buildCard(item, idx){
     var card = document.createElement("section");
-    card.className = "card";
+    card.className = "card" + (item.doneMark ? " item-done" : "");
 
     var nameLabel = document.createElement("div");
     nameLabel.className = "name-label"; nameLabel.textContent = "項目名稱";
@@ -1151,11 +1160,23 @@
     if(editingThis && !ui.editing.recId){
       card.appendChild(buildEditor(item));
     }else if(!editingThis){
+      var addRow = document.createElement("div");
+      addRow.className = "add-rec-row";
       var addRec = document.createElement("button");
       addRec.type = "button"; addRec.className = "add-rec-btn";
       addRec.textContent = "＋ 新增紀錄";
       addRec.addEventListener("click", function(){ openEditor(item, null); });
-      card.appendChild(addRec);
+      var doneMarkBtn = document.createElement("button");
+      doneMarkBtn.type = "button";
+      doneMarkBtn.className = "done-mark-btn" + (item.doneMark ? " on" : "");
+      doneMarkBtn.textContent = item.doneMark ? "✓ 已練完（取消）" : "✓ 完成確認";
+      doneMarkBtn.title = "練完這個項目就按下去，卡片會反黑；按最下方完成訓練後恢復";
+      doneMarkBtn.addEventListener("click", function(){
+        item.doneMark = !item.doneMark;
+        saveNow(); render();
+      });
+      addRow.appendChild(addRec); addRow.appendChild(doneMarkBtn);
+      card.appendChild(addRow);
     }
 
     /* ---- 項目共用備忘錄 + 語音 ---- */
