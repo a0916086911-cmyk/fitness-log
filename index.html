@@ -452,7 +452,7 @@
   function fmtDate(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
   function today(){ return fmtDate(new Date()); }
   function blankState(){
-    var s = { activeStep:0, completed:[false,false,false,false,false,false], cats:{} };
+    var s = { activeStep:0, completed:[false,false,false,false,false,false], cats:{}, trainDays:[] };
     DATA_IDS.forEach(function(id){ s.cats[id] = { items:[] }; });
     return s;
   }
@@ -542,6 +542,13 @@
     else if(typeof s.active==="string" && OLD_ACTIVE_TO_STEP.hasOwnProperty(s.active)) out.activeStep = OLD_ACTIVE_TO_STEP[s.active];
     if(Array.isArray(s.completed)){
       for(var i=0;i<FLOW.length;i++) out.completed[i] = !!s.completed[i];
+    }
+    if(Array.isArray(s.trainDays)){
+      var seenDay = {};
+      s.trainDays.forEach(function(d){
+        if(typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !seenDay[d]){ seenDay[d]=true; out.trainDays.push(d); }
+      });
+      out.trainDays.sort();
     }
     var srcCats = (s.cats && typeof s.cats==="object") ? s.cats : {};
     DATA_IDS.forEach(function(id){
@@ -858,10 +865,24 @@
     });
   }
 
+  function trainStreak(){
+    var days = {};
+    (state.trainDays||[]).forEach(function(d){ days[d]=true; });
+    var cur = new Date(); cur.setHours(0,0,0,0);
+    if(!days[fmtDate(cur)]){
+      cur.setDate(cur.getDate()-1);
+      if(!days[fmtDate(cur)]) return 0;
+    }
+    var n = 0;
+    while(days[fmtDate(cur)]){ n++; cur.setDate(cur.getDate()-1); }
+    return n;
+  }
+
   function renderProgress(){
     progressEl.innerHTML = "";
     var left = document.createElement("span");
-    left.textContent = "已完成訓練 " + doneCount() + " / " + FLOW.length + " 類別";
+    var streakNow = trainStreak();
+    left.textContent = "已完成訓練 " + doneCount() + " / " + FLOW.length + " 類別" + (streakNow>0 ? "・連續訓練 " + streakNow + " 天" : "");
     var right = document.createElement("span");
     right.className = "flow";
     right.textContent = "胸A → 背 → 腿A → 胸B → 背 → 腿B → 回到胸A 循環";
@@ -897,9 +918,16 @@
           var finishedLabel = step().label;
           state.completed[state.activeStep] = true;
           state.activeStep = nextIdx;
+          if(!Array.isArray(state.trainDays)) state.trainDays = [];
+          if(state.trainDays.indexOf(today()) < 0){ state.trainDays.push(today()); state.trainDays.sort(); }
+          var streak = trainStreak();
           saveNow(); render();
           window.scrollTo({top:0, behavior:"smooth"});
-          showNotice("「" + finishedLabel + "」已完成，已跳到下一個類別「" + step().label + "」。");
+          if(streak >= 3){
+            showNotice("「" + finishedLabel + "」已完成。你已經連續練 " + streak + " 天了，明天是休息日，好好恢復再練。");
+          }else{
+            showNotice("「" + finishedLabel + "」已完成，已跳到下一個類別「" + step().label + "」。");
+          }
         });
       });
       bar.appendChild(txt); bar.appendChild(btn);
