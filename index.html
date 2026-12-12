@@ -687,7 +687,16 @@
       draft: rec ? cloneRecord(rec) : newRecord(),
       dirty: false, heard: "", err: "", listening: false
     };
-    if(!rec && item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
+    if(!rec){
+      var prev = sortedRecords(item)[0];
+      if(prev){
+        ui.editing.draft.equipment = prev.rec.equipment;
+        ui.editing.draft.unit = prev.rec.unit;
+        ui.editing.draft.weights = prev.rec.weights.slice();
+        while(ui.editing.draft.weights.length<4) ui.editing.draft.weights.push("");
+      }
+      if(item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
+    }
     if(rec) ui.expanded[item.id] = true;
     render();
   }
