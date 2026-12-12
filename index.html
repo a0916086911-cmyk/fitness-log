@@ -1896,8 +1896,8 @@
   var IMG_OK = ["image/jpeg","image/png","image/webp","image/gif"];
   var VID_OK = ["video/mp4","video/quicktime","video/webm"];
 
-  /* 影片自動壓縮到可存進瀏覽器的大小（目標約 2.5MB） */
-  var VIDEO_TARGET = 2.5*1024*1024;
+  /* 影片超過 12MB 才自動壓縮（媒體存 IndexedDB 大容量空間） */
+  var VIDEO_TARGET = 12*1024*1024;
   function compressVideo(f, cb){
     if(f.size <= VIDEO_TARGET){ cb(f, false); return; }
     var url = URL.createObjectURL(f);
