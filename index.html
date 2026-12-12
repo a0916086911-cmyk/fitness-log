@@ -160,6 +160,8 @@
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
   .record-line.breakthrough{border-color:#f5b301;box-shadow:0 0 0 1.5px #f5b301 inset}
   .break-badge{display:inline-block;margin-top:8px;background:#f5b301;color:#3a2c00;font-size:13px;font-weight:900;border-radius:999px;padding:4px 12px}
+  .record-line.decrease{border-color:#5b8def;box-shadow:0 0 0 1.5px #5b8def inset}
+  .decrease-badge{display:inline-block;margin-top:8px;background:#5b8def;color:#fff;font-size:13px;font-weight:900;border-radius:999px;padding:4px 12px}
   .card.item-done{background:#000;border-color:#000;color:#000}
   .card.item-done *{color:#000 !important;border-color:#000 !important}
   .card.item-done .name-input,.card.item-done .memo,.card.item-done .record-line,.card.item-done .tips-box,.card.item-done .alt-chip,.card.item-done .icon-btn,.card.item-done .more-btn,.card.item-done .add-rec-btn,.card.item-done .voice-btn,.card.item-done input,.card.item-done textarea{background:#000 !important;color:#000 !important}
@@ -1130,6 +1132,19 @@
     });
     return prevMax !== null && total > prevMax;
   }
+  function isDecrease(item, rec){
+    var total = recTotal(rec);
+    if(total === null || !rec.date) return false;
+    var prev = null;
+    item.records.forEach(function(r){
+      if(r === rec || !r.date || r.date >= rec.date) return;
+      if((r.equipName||"") !== (rec.equipName||"")) return;
+      if(r.unit !== rec.unit || r.equipment !== rec.equipment) return;
+      if(recTotal(r) === null) return;
+      if(!prev || r.date > prev.date) prev = r;
+    });
+    return prev !== null && total < recTotal(prev);
+  }
   function weekLabel(dateStr){
     var d = new Date(dateStr + "T00:00:00");
     if(isNaN(d)) return "";
@@ -1395,7 +1410,8 @@
   function buildRecordLine(item, rec){
     var box = document.createElement("div");
     var breakthrough = isBreakthrough(item, rec);
-    box.className = "record-line" + (breakthrough ? " breakthrough" : "");
+    var decrease = !breakthrough && isDecrease(item, rec);
+    box.className = "record-line" + (breakthrough ? " breakthrough" : (decrease ? " decrease" : ""));
     var main = document.createElement("div");
     main.className = "rl-main";
     var sum = recSummary(rec);
@@ -1422,10 +1438,10 @@
     });
     main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
     box.appendChild(main);
-    if(breakthrough){
+    if(breakthrough || decrease){
       var badge = document.createElement("div");
-      badge.className = "break-badge";
-      badge.textContent = "🏆 重量突破";
+      badge.className = breakthrough ? "break-badge" : "decrease-badge";
+      badge.textContent = breakthrough ? "🏆 重量突破" : "📉 重量減少";
       box.appendChild(badge);
     }
     var filledReps = (rec.repsList||[]).filter(function(x){ return String(x).trim()!==""; });
