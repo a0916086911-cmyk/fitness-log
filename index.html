@@ -1636,11 +1636,75 @@
   /* ---------- media ---------- */
   var IMG_OK = ["image/jpeg","image/png","image/webp","image/gif"];
   var VID_OK = ["video/mp4","video/quicktime","video/webm"];
+
+  /* 影片自動壓縮到可存進瀏覽器的大小（目標約 2.5MB） */
+  var VIDEO_TARGET = 2.5*1024*1024;
+  function compressVideo(f, cb){
+    if(f.size <= VIDEO_TARGET){ cb(f, false); return; }
+    var url = URL.createObjectURL(f);
+    var v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    var fail = function(msg){ URL.revokeObjectURL(url); cb(null, false, msg); };
+    v.onerror = function(){ fail("這支影片讀不進來，沒辦法壓縮。"); };
+    v.onloadedmetadata = function(){
+      var dur = v.duration;
+      if(!isFinite(dur) || dur <= 0){ fail("讀不到影片長度，沒辦法壓縮。"); return; }
+      if(typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream){
+        fail("這個瀏覽器不支援影片壓縮，請先用手機把影片剪短或降畫質再上傳。"); return;
+      }
+      var maxDim = 720;
+      var scale = Math.min(1, maxDim/Math.max(v.videoWidth||maxDim, v.videoHeight||maxDim));
+      var cv = document.createElement("canvas");
+      cv.width = Math.max(2, Math.round((v.videoWidth||640)*scale/2)*2);
+      cv.height = Math.max(2, Math.round((v.videoHeight||360)*scale/2)*2);
+      var ctx = cv.getContext("2d");
+      var stream = cv.captureStream(30);
+      try{
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if(AC){
+          var ac = new AC();
+          var srcNode = ac.createMediaElementSource(v);
+          var dest = ac.createMediaStreamDestination();
+          srcNode.connect(dest);
+          dest.stream.getAudioTracks().forEach(function(t){ stream.addTrack(t); });
+          v.muted = false; v.volume = 0;
+        }
+      }catch(e){}
+      var mime = "";
+      ["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"].forEach(function(m){
+        if(!mime && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime = m;
+      });
+      var bps = Math.max(200000, Math.floor(VIDEO_TARGET*8/dur*0.92) - 64000);
+      var rec;
+      try{ rec = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:bps, audioBitsPerSecond:64000} : {videoBitsPerSecond:bps}); }
+      catch(e){ fail("這個瀏覽器不支援影片壓縮，請先把影片剪短或降畫質再上傳。"); return; }
+      var chunks = [];
+      rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+      rec.onerror = function(){ fail("影片壓縮失敗，請把影片剪短一點再試。"); };
+      rec.onstop = function(){
+        URL.revokeObjectURL(url);
+        var blob = new Blob(chunks, {type: (mime||"video/mp4").split(";")[0]});
+        if(!blob.size){ cb(null,false,"影片壓縮失敗，請把影片剪短一點再試。"); return; }
+        cb(blob, true);
+      };
+      var raf = function(){
+        if(v.ended || v.paused){ if(rec.state !== "inactive") rec.stop(); return; }
+        ctx.drawImage(v,0,0,cv.width,cv.height);
+        if(dur > 3) showNotice("影片壓縮中… " + Math.min(99, Math.round(v.currentTime/dur*100)) + "%（約需影片長度的時間）");
+        requestAnimationFrame(raf);
+      };
+      showNotice("影片太大，正在自動壓縮到可上傳大小…");
+      rec.start(500);
+      v.play().then(function(){ requestAnimationFrame(raf); }).catch(function(){ fail("影片播放失敗，沒辦法壓縮。"); });
+      v.onended = function(){ if(rec.state !== "inactive") rec.stop(); };
+    };
+  }
+
   function addMediaFiles(item, files){
     var pending = files.length;
     Array.prototype.forEach.call(files, function(f){
       var done = function(){ if(--pending===0){ saveNow(); render(); } };
-      if(f.size > MAX_FILE){
+      if(f.size > MAX_FILE && f.type.indexOf("video/")!==0 && f.type.indexOf("image/")!==0){
         showNotice("「" + (f.name||"檔案") + "」太大，單個檔案上限 50MB，已跳過。", true);
         done(); return;
       }
@@ -1659,14 +1723,18 @@
         };
         img.onerror = function(){ URL.revokeObjectURL(url); done(); };
         img.src = url;
-      }else if(VID_OK.indexOf(f.type)>=0 || f.type.indexOf("video/")===0){
-        var rd = new FileReader();
-        rd.onload = function(){
-          item.media.push({ id:uid(), type:"video", name:f.name||"影片", dataUrl: rd.result });
-          done();
-        };
-        rd.onerror = done;
-        rd.readAsDataURL(f);
+      }else if(VID_OK.indexOf(f.type)>=0 || f.type.indexOf("video/")===0 || /\.(mp4|mov|webm)$/i.test(f.name||"")){
+        compressVideo(f, function(blob, wasCompressed, errMsg){
+          if(!blob){ showNotice(errMsg || "影片處理失敗。", true); done(); return; }
+          var rd = new FileReader();
+          rd.onload = function(){
+            item.media.push({ id:uid(), type:"video", name:f.name||"影片", dataUrl: rd.result });
+            if(wasCompressed) showNotice("影片已自動壓縮到約 " + (blob.size/1024/1024).toFixed(1) + "MB 並上傳完成。");
+            done();
+          };
+          rd.onerror = done;
+          rd.readAsDataURL(blob);
+        });
       }else{
         showNotice("「" + (f.name||"檔案") + "」的格式不支援：照片限 JPG、PNG、WebP、GIF，影片限 MP4、MOV、WebM。", true);
         done();
