@@ -158,6 +158,8 @@
 
   /* Exercise card */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
+  .record-line.breakthrough{border-color:#f5b301;box-shadow:0 0 0 1.5px #f5b301 inset}
+  .break-badge{display:inline-block;margin-top:8px;background:#f5b301;color:#3a2c00;font-size:13px;font-weight:900;border-radius:999px;padding:4px 12px}
   .card.item-done{background:#000;border-color:#000;color:#000}
   .card.item-done *{color:#000 !important;border-color:#000 !important}
   .card.item-done .name-input,.card.item-done .memo,.card.item-done .record-line,.card.item-done .tips-box,.card.item-done .alt-chip,.card.item-done .icon-btn,.card.item-done .more-btn,.card.item-done .add-rec-btn,.card.item-done .voice-btn,.card.item-done input,.card.item-done textarea{background:#000 !important;color:#000 !important}
@@ -1107,6 +1109,36 @@
     return { datePart:datePart, wPart:wPart };
   }
 
+  function recTotal(rec){
+    var s = 0, has = false;
+    (rec.weights||[]).forEach(function(w){
+      var v = Number(String(w).trim());
+      if(String(w).trim() !== "" && !isNaN(v)){ s += v; has = true; }
+    });
+    return has ? s : null;
+  }
+  function isBreakthrough(item, rec){
+    var total = recTotal(rec);
+    if(total === null || !rec.date) return false;
+    var prevMax = null;
+    item.records.forEach(function(r){
+      if(r === rec || !r.date || r.date >= rec.date) return;
+      if((r.equipName||"") !== (rec.equipName||"")) return;
+      if(r.unit !== rec.unit || r.equipment !== rec.equipment) return;
+      var t = recTotal(r);
+      if(t !== null && (prevMax === null || t > prevMax)) prevMax = t;
+    });
+    return prevMax !== null && total > prevMax;
+  }
+  function weekLabel(dateStr){
+    var d = new Date(dateStr + "T00:00:00");
+    if(isNaN(d)) return "";
+    var day = (d.getDay() + 6) % 7;
+    var mon = new Date(d); mon.setDate(d.getDate() - day);
+    var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    return (mon.getMonth()+1) + "/" + mon.getDate() + "–" + (sun.getMonth()+1) + "/" + sun.getDate() + " 那週";
+  }
+
   function buildCard(item, idx){
     var card = document.createElement("section");
     card.className = "card" + (item.doneMark ? " item-done" : "");
@@ -1362,7 +1394,8 @@
 
   function buildRecordLine(item, rec){
     var box = document.createElement("div");
-    box.className = "record-line";
+    var breakthrough = isBreakthrough(item, rec);
+    box.className = "record-line" + (breakthrough ? " breakthrough" : "");
     var main = document.createElement("div");
     main.className = "rl-main";
     var sum = recSummary(rec);
@@ -1389,6 +1422,12 @@
     });
     main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
     box.appendChild(main);
+    if(breakthrough){
+      var badge = document.createElement("div");
+      badge.className = "break-badge";
+      badge.textContent = "🏆 重量突破・" + weekLabel(rec.date);
+      box.appendChild(badge);
+    }
     var filledReps = (rec.repsList||[]).filter(function(x){ return String(x).trim()!==""; });
     var srParts = [];
     if(filledReps.length) srParts.push(filledReps.join("・") + " 下（" + filledReps.length + " 組）");
