@@ -508,9 +508,9 @@
       name: typeof it.name==="string" ? it.name : "",
       tips: typeof it.tips==="string" ? it.tips : "",
       memo: typeof it.memo==="string" ? it.memo : "",
-      media: Array.isArray(it.media) ? it.media.filter(function(m){ return m && m.dataUrl; }) : [],
-      audioNotes: Array.isArray(it.audioNotes) ? it.audioNotes.filter(function(a){ return a && a.dataUrl; }).map(function(a){
-        return { id:a.id||uid(), dataUrl:a.dataUrl, createdAt: typeof a.createdAt==="string" ? a.createdAt : "" };
+      media: Array.isArray(it.media) ? it.media.filter(function(m){ return m && (m.dataUrl || m.id); }).map(function(m){ return { id:m.id||uid(), type:m.type==="video"?"video":"image", name:m.name||"", dataUrl:m.dataUrl||"" }; }) : [],
+      audioNotes: Array.isArray(it.audioNotes) ? it.audioNotes.filter(function(a){ return a && (a.dataUrl || a.id); }).map(function(a){
+        return { id:a.id||uid(), dataUrl:a.dataUrl||"", createdAt: typeof a.createdAt==="string" ? a.createdAt : "" };
       }) : [],
       records: [],
       alts: [],
@@ -609,6 +609,88 @@
   };
   var audioRec = null;   /* { itemId, recorder, stream, chunks, phase, blobUrl, dataUrl } */
 
+
+  /* ---------- 媒體大容量儲存：照片/影片/錄音存 IndexedDB，localStorage 只留文字 ---------- */
+  var idb = null, idbFailed = false, storedMediaIds = {};
+  function eachMediaEntry(fn){
+    DATA_IDS.forEach(function(cid){
+      (state.cats[cid].items||[]).forEach(function(it){
+        (it.media||[]).forEach(fn);
+        (it.audioNotes||[]).forEach(fn);
+      });
+    });
+  }
+  function strippedState(){
+    var copy = JSON.parse(JSON.stringify(state));
+    DATA_IDS.forEach(function(cid){
+      (copy.cats[cid].items||[]).forEach(function(it){
+        (it.media||[]).forEach(function(m){ delete m.dataUrl; });
+        (it.audioNotes||[]).forEach(function(a){ delete a.dataUrl; });
+      });
+    });
+    return copy;
+  }
+  function idbPut(id, dataUrl, cb){
+    if(!idb || !id || !dataUrl || storedMediaIds[id]){ if(cb) cb(true); return; }
+    try{
+      var tx = idb.transaction("media","readwrite");
+      tx.objectStore("media").put(dataUrl, id);
+      tx.oncomplete = function(){ storedMediaIds[id] = true; if(cb) cb(true); };
+      tx.onerror = function(){ showNotice("照片／影片存進大容量空間失敗，請先匯出備份。", true); if(cb) cb(false); };
+    }catch(e){ if(cb) cb(false); }
+  }
+  function idbDelete(id){
+    delete storedMediaIds[id];
+    if(!idb || !id) return;
+    try{ idb.transaction("media","readwrite").objectStore("media").delete(id); }catch(e){}
+  }
+  function persistMedia(cb){
+    var todo = [];
+    eachMediaEntry(function(m){ if(m.dataUrl && !storedMediaIds[m.id]) todo.push(m); });
+    if(!todo.length){ if(cb) cb(true); return; }
+    var left = todo.length, ok = true;
+    todo.forEach(function(m){
+      idbPut(m.id, m.dataUrl, function(success){
+        if(!success) ok = false;
+        if(--left === 0 && cb) cb(ok);
+      });
+    });
+  }
+  function loadMediaFromIdb(){
+    if(!window.indexedDB){ idbFailed = true; return; }
+    var rq;
+    try{ rq = indexedDB.open("fitness-log-media", 1); }catch(e){ idbFailed = true; return; }
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore("media"); };
+    rq.onerror = function(){ idbFailed = true; };
+    rq.onsuccess = function(){
+      idb = rq.result;
+      var pending = 0, migrated = 0, loaded = 0;
+      var finish = function(){
+        if(--pending > 0) return;
+        /* 先確認媒體都寫進 IndexedDB，才把 localStorage 改成文字版，避免搬移中途遺失 */
+        persistMedia(function(ok){
+          if(ok){ saveNow(); }
+          render();
+          if(migrated > 0 && ok) showNotice("已把 " + migrated + " 個照片／影片／錄音搬到大容量空間，紀錄不受影響。");
+          if(migrated > 0 && !ok) showNotice("媒體搬移沒有全部成功，原資料保留著，請先匯出備份。", true);
+        });
+      };
+      eachMediaEntry(function(m){
+        if(m.dataUrl){ migrated++; return; }
+        pending++;
+        try{
+          var get = idb.transaction("media","readonly").objectStore("media").get(m.id);
+          get.onsuccess = function(){
+            if(get.result){ m.dataUrl = get.result; storedMediaIds[m.id] = true; loaded++; }
+            finish();
+          };
+          get.onerror = finish;
+        }catch(e){ finish(); }
+      });
+      if(pending === 0){ pending = 1; finish(); }
+    };
+  }
+
   var saveTimer = null;
   function save(){
     clearTimeout(saveTimer);
@@ -616,8 +698,13 @@
   }
   function saveNow(){
     clearTimeout(saveTimer);
-    try{ localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch(e){ showNotice("這支手機的瀏覽器空間不夠了（照片／影片／錄音可能太多），這一版可能沒存成功。請先匯出備份，再刪掉一些較大的檔案。", true); }
+    persistMedia();
+    try{
+      /* IndexedDB 可用時，localStorage 只存文字版；不可用才退回舊方式全存 */
+      var toSave = idbFailed ? state : strippedState();
+      localStorage.setItem(KEY, JSON.stringify(toSave));
+    }
+    catch(e){ showNotice("這支手機的瀏覽器空間不夠了，這一版可能沒存成功。請先匯出備份。", true); }
   }
 
   var noticeTimer = null;
@@ -1241,6 +1328,7 @@
       md.addEventListener("click", function(ev){
         ev.stopPropagation();
         item.media.splice(item.media.indexOf(m),1);
+        idbDelete(m.id);
         saveNow(); render();
       });
       box.appendChild(el); box.appendChild(md);
@@ -1684,6 +1772,7 @@
         delB.addEventListener("click", function(){
           armConfirm(delB, "確認刪除？", function(){
             item.audioNotes.splice(item.audioNotes.indexOf(an),1);
+            idbDelete(an.id);
             saveNow(); render();
           });
         });
@@ -1935,6 +2024,9 @@
 
   document.getElementById("exportBtn").addEventListener("click", function(){
     flushEditing();
+    var mediaPending = false;
+    eachMediaEntry(function(m){ if(!m.dataUrl) mediaPending = true; });
+    if(mediaPending && !idbFailed){ showNotice("照片／影片還在載入，等幾秒再匯出備份。", true); return; }
     var blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1956,6 +2048,7 @@
         var parsed = JSON.parse(rd.result);
         if(!parsed || !parsed.cats) throw new Error("bad");
         state = normalize(parsed);
+        storedMediaIds = {};
         ui.editing = null;
         saveNow(); render();
         showNotice("備份已匯入，課表已還原。");
@@ -1965,6 +2058,7 @@
   });
 
   render();
+  loadMediaFromIdb();
 })();
 </script>
 <script>
