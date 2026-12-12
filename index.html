@@ -308,6 +308,11 @@
     padding:9px 11px;color:var(--ink);resize:vertical;line-height:1.6;font-size:14.5px;
   }
   .rec-memo textarea:focus{outline:2px solid var(--accent);background:var(--surface)}
+  .sr-row{display:flex;gap:8px}
+  .sr-cell{flex:0 0 76px;min-width:0}
+  .sr-cell.sr-feel{flex:1}
+  .sr-cell input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px}
+  .sr-cell input:focus{outline:2px solid var(--accent);background:var(--surface)}
 
   /* Memo voice: two buttons in one row */
   .memo-voice-row{display:flex;gap:8px;margin-top:10px}
@@ -445,7 +450,7 @@
     return s;
   }
   function newRecord(){
-    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"" };
+    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"" };
   }
   function newItem(){
     return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false };
@@ -465,7 +470,10 @@
       equipment: r.equipment==="dumbbell" ? "dumbbell" : "plate",
       unit: r.unit==="lb" ? "lb" : "kg",
       weights: w,
-      memo: typeof r.memo==="string" ? r.memo : ""
+      memo: typeof r.memo==="string" ? r.memo : "",
+      sets: r.sets==null ? "" : String(r.sets),
+      reps: r.reps==null ? "" : String(r.reps),
+      feel: typeof r.feel==="string" ? r.feel : ""
     };
   }
   function normItem(it){
@@ -675,7 +683,7 @@
   function cloneRecord(rec){
     return {
       id: rec.id, date: rec.date, note: rec.note, equipment: rec.equipment,
-      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || ""
+      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||""
     };
   }
   function openEditor(item, rec){
@@ -694,6 +702,8 @@
         ui.editing.draft.unit = prev.rec.unit;
         ui.editing.draft.weights = prev.rec.weights.slice();
         while(ui.editing.draft.weights.length<4) ui.editing.draft.weights.push("");
+        ui.editing.draft.sets = prev.rec.sets || "";
+        ui.editing.draft.reps = prev.rec.reps || "";
       }
       if(item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
     }
@@ -720,7 +730,7 @@
       note: d.note || "",
       equipment: d.equipment, unit: d.unit,
       weights: d.weights.slice(),
-      memo: d.memo || ""
+      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || ""
     };
     while(clean.weights.length<4) clean.weights.push("");
     if(ed.recId){
@@ -1185,6 +1195,16 @@
     });
     main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
     box.appendChild(main);
+    var srParts = [];
+    if(rec.sets) srParts.push(rec.sets + " 組");
+    if(rec.reps) srParts.push(rec.reps + " 下");
+    if(rec.feel && rec.feel.trim()) srParts.push("感受：" + rec.feel.trim());
+    if(srParts.length){
+      var sr = document.createElement("div");
+      sr.className = "rl-memo";
+      sr.textContent = srParts.join(" × ").replace(" 下 × 感受", " 下・感受");
+      box.appendChild(sr);
+    }
     if(rec.memo && rec.memo.trim()){
       var rm = document.createElement("div");
       rm.className = "rl-memo";
@@ -1319,6 +1339,26 @@
     cnt.className = "wcount"; cnt.textContent = d.weights.length + " / " + MAXW;
     foot.appendChild(addW); foot.appendChild(cnt);
     box.appendChild(foot);
+
+    /* 組數 / 下 / 感受 */
+    var srWrap = document.createElement("div");
+    srWrap.className = "rec-memo sr-row";
+    [["sets","組數","組"],["reps","下","下"],["feel","感受",""]].forEach(function(cfg){
+      var cell = document.createElement("div");
+      cell.className = "sr-cell" + (cfg[0]==="feel" ? " sr-feel" : "");
+      var lab = document.createElement("label");
+      lab.textContent = cfg[1];
+      var inp = document.createElement("input");
+      inp.type = cfg[0]==="feel" ? "text" : "number";
+      if(cfg[0]!=="feel"){ inp.inputMode = "numeric"; inp.min = "0"; }
+      inp.placeholder = cfg[0]==="feel" ? "例如：很順、左肩緊" : cfg[2];
+      inp.value = d[cfg[0]] || "";
+      inp.setAttribute("aria-label", cfg[1]);
+      inp.addEventListener("input", function(){ d[cfg[0]] = inp.value; ed.dirty = true; });
+      cell.appendChild(lab); cell.appendChild(inp);
+      srWrap.appendChild(cell);
+    });
+    box.appendChild(srWrap);
 
     /* per-record memo */
     var rmWrap = document.createElement("div");
