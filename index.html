@@ -1092,7 +1092,7 @@
     var noun = rec.equipment==="plate" ? "槓片" : "啞鈴";
     var unitTxt = rec.unit==="lb" ? "磅" : "公斤";
     var ws = rec.weights.filter(function(w){ return String(w).trim()!==""; });
-    var wPart = ws.length ? noun + " " + ws.join("、") + " " + unitTxt : noun + "・未填重量";
+    var wPart = ws.length ? noun + " " + ws.join("+") + " " + unitTxt : noun + "・未填重量";
     return { datePart:datePart, wPart:wPart };
   }
 
