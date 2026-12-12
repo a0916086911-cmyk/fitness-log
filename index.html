@@ -171,8 +171,8 @@
   .name-input:focus{outline:2px solid var(--blue);background:var(--surface)}
   .name-input::placeholder{color:var(--blue);opacity:.55;font-weight:500}
   .icon-btn{
-    flex:none;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
-    color:var(--muted);font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;
+    flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface);
+    color:var(--muted);font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;
   }
   .icon-btn.danger.armed{background:var(--danger);border-color:var(--danger);color:#fff;width:auto;padding:0 12px;font-size:13px;font-weight:800}
 
@@ -204,8 +204,9 @@
   .record-line{
     border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:10px;background:var(--surface);
   }
-  .record-line .rl-main{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .record-line .rl-summary{flex:1;min-width:180px;font-size:15px;font-weight:800;line-height:1.55}
+  .record-line .rl-main{display:flex;flex-wrap:nowrap;gap:8px;align-items:center}
+  .record-line .icon-btn{width:30px;height:30px;font-size:13px;border-radius:9px}
+  .record-line .rl-summary{flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.55}
   .record-line .rl-summary .rl-date{font-weight:900}
   .record-line .rl-memo{
     margin-top:8px;background:var(--surface2);border-radius:10px;padding:8px 10px;
