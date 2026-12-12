@@ -412,6 +412,7 @@
 
   <div id="completeBar"></div>
 
+  <p class="foot-note" id="storageStatus">媒體儲存：檢查中…</p>
   <p class="foot-note">用 iPhone 的 Safari 開啟這個頁面，點「分享」→「加入主畫面」，就會有專屬圖示，點開全螢幕像 App 一樣使用、沒有網址列，紀錄一樣存在這支手機裡。<br>換手機或清除瀏覽器資料之前，先用「匯出備份」存一份檔案，再到新裝置「匯入備份」還原。<br>從 LINE 開啟時，建議改用 Safari / Chrome 開啟，資料比較存得住。</p>
 </div>
 
@@ -656,12 +657,16 @@
       });
     });
   }
+  function setStorageStatus(txt){
+    var el = document.getElementById("storageStatus");
+    if(el) el.textContent = txt;
+  }
   function loadMediaFromIdb(){
-    if(!window.indexedDB){ idbFailed = true; return; }
+    if(!window.indexedDB){ idbFailed = true; setStorageStatus("媒體儲存：這個瀏覽器不支援大容量空間，照片影片存在舊空間，請定期匯出備份。"); return; }
     var rq;
-    try{ rq = indexedDB.open("fitness-log-media", 1); }catch(e){ idbFailed = true; return; }
+    try{ rq = indexedDB.open("fitness-log-media", 1); }catch(e){ idbFailed = true; setStorageStatus("媒體儲存：大容量空間開啟失敗，照片影片存在舊空間，請先匯出備份。"); return; }
     rq.onupgradeneeded = function(){ rq.result.createObjectStore("media"); };
-    rq.onerror = function(){ idbFailed = true; };
+    rq.onerror = function(){ idbFailed = true; setStorageStatus("媒體儲存：大容量空間開啟失敗，照片影片存在舊空間，請先匯出備份。"); };
     rq.onsuccess = function(){
       idb = rq.result;
       var pending = 0, migrated = 0, loaded = 0;
@@ -670,6 +675,11 @@
         /* 先確認媒體都寫進 IndexedDB，才把 localStorage 改成文字版，避免搬移中途遺失 */
         persistMedia(function(ok){
           if(ok){ saveNow(); }
+          var total = 0;
+          eachMediaEntry(function(){ total++; });
+          setStorageStatus(ok
+            ? "媒體儲存：大容量空間已啟用，目前有 " + total + " 個照片／影片／錄音。"
+            : "媒體儲存：搬移未全部成功，原資料保留著，請先匯出備份。");
           render();
           if(migrated > 0 && ok) showNotice("已把 " + migrated + " 個照片／影片／錄音搬到大容量空間，紀錄不受影響。");
           if(migrated > 0 && !ok) showNotice("媒體搬移沒有全部成功，原資料保留著，請先匯出備份。", true);
