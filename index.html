@@ -489,7 +489,8 @@
         while(rl.length<4) rl.push("");
         return rl;
       })(),
-      feel: typeof r.feel==="string" ? r.feel : ""
+      feel: typeof r.feel==="string" ? r.feel : "",
+      equipName: typeof r.equipName==="string" ? r.equipName : ""
     };
   }
   function normItem(it){
@@ -532,6 +533,15 @@
         item.alts.push({ curId: a.curId || a.id || uid(), name: typeof a.name === "string" ? a.name : "", isAlt: !!a.isAlt });
       });
     }
+    /* 舊紀錄補上器材歸屬：括號備註對到替代名稱的就是替代的，其餘算主器材 */
+    var altNames = item.alts.filter(function(a){ return a.isAlt; }).map(function(a){ return (a.name||"").trim(); });
+    var mainAlt = item.alts.filter(function(a){ return !a.isAlt; })[0];
+    var mainName = item.curIsAlt ? (mainAlt ? (mainAlt.name||"").trim() : "") : (item.name||"").trim();
+    item.records.forEach(function(r){
+      if(r.equipName) return;
+      var n = (r.note||"").trim();
+      r.equipName = (n && altNames.indexOf(n) >= 0) ? n : mainName;
+    });
     return item;
   }
 
@@ -706,7 +716,7 @@
   function cloneRecord(rec){
     return {
       id: rec.id, date: rec.date, note: rec.note, equipment: rec.equipment,
-      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice()
+      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice(), equipName: rec.equipName||""
     };
   }
   function openEditor(item, rec){
@@ -719,7 +729,15 @@
       dirty: false, heard: "", err: "", listening: false
     };
     if(!rec){
-      var prev = sortedRecords(item)[0];
+      var curName = (item.name||"").trim();
+      var prev = null;
+      var sorted = sortedRecords(item);
+      for(var pi=0; pi<sorted.length; pi++){
+        var pr = sorted[pi].rec;
+        var owner = (pr.equipName||"").trim() || (pr.note||"").trim();
+        if(curName && owner === curName){ prev = sorted[pi]; break; }
+        if(!item.curIsAlt && !owner){ prev = sorted[pi]; break; }
+      }
       if(prev){
         ui.editing.draft.equipment = prev.rec.equipment;
         ui.editing.draft.unit = prev.rec.unit;
@@ -754,7 +772,7 @@
       note: d.note || "",
       equipment: d.equipment, unit: d.unit,
       weights: d.weights.slice(),
-      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "", repsList: (d.repsList||[]).slice()
+      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "", repsList: (d.repsList||[]).slice(), equipName: (item.name||"").trim()
     };
     while(clean.weights.length<4) clean.weights.push("");
     if(ed.recId){
