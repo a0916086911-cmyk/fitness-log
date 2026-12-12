@@ -480,12 +480,34 @@
         return { id:a.id||uid(), dataUrl:a.dataUrl, createdAt: typeof a.createdAt==="string" ? a.createdAt : "" };
       }) : [],
       records: [],
-      alts: Array.isArray(it.alts) ? it.alts.map(function(a){ var n=normItem(a); n.curId=a.curId||a.id||uid(); n.curIsAlt=true; return {curId:n.curId,name:n.name,tips:n.tips,memo:n.memo,media:n.media,audioNotes:n.audioNotes,records:n.records,isAlt:!!a.isAlt}; }) : [],
+      alts: [],
       curId: it.curId || uid(),
       curIsAlt: !!it.curIsAlt
     };
     var recs = Array.isArray(it.records) ? it.records : [];
     item.records = recs.map(normRecord);
+    /* 替代器材與主器材共用同一份紀錄：舊版分開存的替代紀錄在這裡合併進來 */
+    if(Array.isArray(it.alts)){
+      var seenRec = {};
+      item.records.forEach(function(r){ seenRec[r.id] = true; });
+      it.alts.forEach(function(a){
+        if(!a || typeof a !== "object") return;
+        (Array.isArray(a.records) ? a.records : []).forEach(function(raw){
+          var r = normRecord(raw);
+          if(seenRec[r.id]) return;
+          seenRec[r.id] = true;
+          if(a.name && !(r.note || "").trim()) r.note = a.name;
+          item.records.push(r);
+        });
+        if(a.memo && String(a.memo).trim() && item.memo.indexOf(String(a.memo).trim()) < 0){
+          item.memo = (item.memo ? item.memo + "\n" : "") + String(a.memo).trim();
+        }
+        (Array.isArray(a.media) ? a.media : []).forEach(function(m){
+          if(m && m.dataUrl && !item.media.some(function(x){ return x.dataUrl === m.dataUrl; })) item.media.push(m);
+        });
+        item.alts.push({ curId: a.curId || a.id || uid(), name: typeof a.name === "string" ? a.name : "", isAlt: !!a.isAlt });
+      });
+    }
     return item;
   }
 
@@ -665,6 +687,7 @@
       draft: rec ? cloneRecord(rec) : newRecord(),
       dirty: false, heard: "", err: "", listening: false
     };
+    if(!rec && item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
     if(rec) ui.expanded[item.id] = true;
     render();
   }
@@ -931,23 +954,23 @@
         chip.textContent = (alt.isAlt ? "替代・" : "") + (alt.name || "未命名");
         chip.title = "切換到這個器材";
         chip.addEventListener("click", function(){
-          var cur = {curId:item.curId||uid(),name:item.name,tips:item.tips,records:item.records,memo:item.memo,media:item.media,audioNotes:item.audioNotes,isAlt:!!item.curIsAlt};
+          var cur = {curId:item.curId||uid(),name:item.name,isAlt:!!item.curIsAlt};
           var target = item.alts.splice(ai,1)[0];
           item.alts.push(cur);
-          item.curId=target.curId; item.name=target.name; item.tips=target.tips; item.records=target.records; item.memo=target.memo; item.media=target.media; item.audioNotes=target.audioNotes; item.curIsAlt=!!target.isAlt;
-          ui.editing=null; saveNow(); render();
-          showNotice("已切換到「" + (item.name||"未命名") + "」");
+          item.curId=target.curId; item.name=target.name; item.curIsAlt=!!target.isAlt;
+          saveNow(); render();
+          showNotice("已切換到「" + (item.name||"未命名") + "」，紀錄共用同一份");
         });
         altRow.appendChild(chip);
       });
     }
     var altAdd = document.createElement("button"); altAdd.type="button"; altAdd.className="alt-add"; altAdd.textContent="＋ 替代器材";
-    altAdd.title="器材被佔用時可換的替代動作，紀錄分開存";
+    altAdd.title="器材被佔用時可換的替代動作，紀錄共用同一份";
     altAdd.addEventListener("click", function(){
-      item.alts.push({curId:item.curId||uid(),name:item.name,tips:item.tips,records:item.records,memo:item.memo,media:item.media,audioNotes:item.audioNotes,isAlt:!!item.curIsAlt});
-      item.curId=uid(); item.name=""; item.tips=""; item.records=[]; item.memo=""; item.media=[]; item.audioNotes=[]; item.curIsAlt=true;
-      ui.editing=null; saveNow(); render();
-      showNotice("已切換到替代器材，在項目名稱打上替代動作名稱就好");
+      item.alts.push({curId:item.curId||uid(),name:item.name,isAlt:!!item.curIsAlt});
+      item.curId=uid(); item.name=""; item.curIsAlt=true;
+      saveNow(); render();
+      showNotice("已切換到替代器材，在項目名稱打上替代動作名稱就好，紀錄跟原本共用");
     });
     altRow.appendChild(altAdd);
     if(item.curIsAlt){
@@ -955,9 +978,9 @@
       altDel.addEventListener("click", function(){
         armConfirm(altDel, "確認刪除替代？", function(){
           var mi = item.alts.findIndex(function(a){ return !a.isAlt; });
-          var main = mi>=0 ? item.alts.splice(mi,1)[0] : (item.alts.shift() || {name:"",tips:"",records:[],memo:"",media:[],audioNotes:[]});
-          item.curId=main.curId; item.name=main.name; item.tips=main.tips; item.records=main.records; item.memo=main.memo; item.media=main.media; item.audioNotes=main.audioNotes; item.curIsAlt=!!main.isAlt;
-          ui.editing=null; saveNow(); render();
+          var main = mi>=0 ? item.alts.splice(mi,1)[0] : (item.alts.shift() || {name:""});
+          item.curId=main.curId; item.name=main.name; item.curIsAlt=!!main.isAlt;
+          saveNow(); render();
           showNotice("已刪除替代器材，回到原本的項目");
         });
       });
