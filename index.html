@@ -591,6 +591,17 @@
     if(srcCats.back1 && Array.isArray(srcCats.back1.items)) pushBack(srcCats.back1.items);
     if(srcCats.back2 && Array.isArray(srcCats.back2.items)) pushBack(srcCats.back2.items);
     out.cats.back.items = backItems;
+    /* 連續天數也從既有紀錄日期回推，不用從功能上線那天才開始算 */
+    var daySet = {};
+    out.trainDays.forEach(function(d){ daySet[d] = true; });
+    DATA_IDS.forEach(function(cid){
+      out.cats[cid].items.forEach(function(it){
+        it.records.forEach(function(r){
+          if(r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) daySet[r.date] = true;
+        });
+      });
+    });
+    out.trainDays = Object.keys(daySet).sort();
     return out;
   }
 
