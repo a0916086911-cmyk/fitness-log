@@ -1017,7 +1017,7 @@
     progressEl.innerHTML = "";
     var left = document.createElement("span");
     var streakNow = trainStreak();
-    left.textContent = "已完成訓練 " + doneCount() + " / " + FLOW.length + " 類別" + (streakNow>0 ? "・連續訓練 " + streakNow + " 天" : "");
+    left.textContent = "已完成訓練 " + doneCount() + " / " + FLOW.length + " 類別" + (streakNow>0 ? "・已訓練 " + streakNow + " 天" : "");
     var right = document.createElement("span");
     right.className = "flow";
     right.textContent = "胸A → 背 → 腿A → 胸B → 背 → 腿B → 回到胸A 循環";
