@@ -158,9 +158,13 @@
 
   /* Exercise card */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
-  .card.item-done{background:#2b2b2e;border-color:#2b2b2e;color:#e8e8ea}
-  .card.item-done .sec-label,.card.item-done .alt-label,.card.item-done .rl-memo-label{color:#b9b9bf}
-  .card.item-done .memo,.card.item-done .record-line{background:#3a3a3f;color:#e8e8ea;border-color:#4a4a50}
+  .card.item-done{background:#1c1c1f;border-color:#1c1c1f;color:#fff}
+  .card.item-done *{color:#fff !important}
+  .card.item-done .sec-label,.card.item-done .alt-label,.card.item-done .rl-memo-label,.card.item-done .name-label{color:#cfcfd6 !important}
+  .card.item-done .name-input{background:#333338;border-color:#55555e;color:#fff !important}
+  .card.item-done .memo,.card.item-done .record-line,.card.item-done .tips-box,.card.item-done .alt-chip,.card.item-done .icon-btn,.card.item-done .more-btn,.card.item-done .add-rec-btn,.card.item-done .voice-btn{background:#333338;color:#fff !important;border-color:#55555e}
+  .card.item-done .alt-chip.on{background:var(--accent);color:#fff !important}
+  .card.item-done .done-mark-btn{background:var(--done);color:#fff !important}
   .add-rec-row{display:flex;gap:8px;align-items:stretch}
   .add-rec-row .add-rec-btn{flex:1}
   .done-mark-btn{flex:none;border:1.5px solid var(--done);background:transparent;color:var(--done);border-radius:12px;padding:0 16px;font-size:15px;font-weight:900;cursor:pointer}
