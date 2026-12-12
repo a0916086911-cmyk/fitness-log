@@ -313,6 +313,13 @@
   .sr-cell.sr-feel{flex:1}
   .sr-cell input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px}
   .sr-cell input:focus{outline:2px solid var(--accent);background:var(--surface)}
+  .reps-row{display:flex;flex-wrap:wrap;gap:8px}
+  .rep-cell{position:relative;flex:0 0 72px;min-width:0}
+  .rep-cap{display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:3px;text-align:center}
+  .rep-cell input{width:100%;box-sizing:border-box;padding:9px 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px;text-align:center}
+  .rep-cell input:focus{outline:2px solid var(--accent);background:var(--surface)}
+  .rep-del{position:absolute;top:14px;right:-4px;width:20px;height:20px;border:none;border-radius:50%;background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  .sr-foot{margin:8px 0 10px}
 
   /* Memo voice: two buttons in one row */
   .memo-voice-row{display:flex;gap:8px;margin-top:10px}
@@ -450,7 +457,7 @@
     return s;
   }
   function newRecord(){
-    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"" };
+    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""] };
   }
   function newItem(){
     return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false };
@@ -473,6 +480,15 @@
       memo: typeof r.memo==="string" ? r.memo : "",
       sets: r.sets==null ? "" : String(r.sets),
       reps: r.reps==null ? "" : String(r.reps),
+      repsList: (function(){
+        var rl = Array.isArray(r.repsList) ? r.repsList.slice(0,20).map(function(x){ return x==null?"":String(x); }) : [];
+        if(!rl.some(function(x){return x!=="";}) && r.reps){
+          var n = Math.min(20, Math.max(1, parseInt(r.sets,10)||1));
+          rl = []; for(var i=0;i<n;i++) rl.push(String(r.reps));
+        }
+        while(rl.length<4) rl.push("");
+        return rl;
+      })(),
       feel: typeof r.feel==="string" ? r.feel : ""
     };
   }
@@ -683,7 +699,7 @@
   function cloneRecord(rec){
     return {
       id: rec.id, date: rec.date, note: rec.note, equipment: rec.equipment,
-      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||""
+      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice()
     };
   }
   function openEditor(item, rec){
@@ -704,6 +720,7 @@
         while(ui.editing.draft.weights.length<4) ui.editing.draft.weights.push("");
         ui.editing.draft.sets = prev.rec.sets || "";
         ui.editing.draft.reps = prev.rec.reps || "";
+        ui.editing.draft.repsList = (prev.rec.repsList||["","","",""]).slice();
       }
       if(item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
     }
@@ -730,7 +747,7 @@
       note: d.note || "",
       equipment: d.equipment, unit: d.unit,
       weights: d.weights.slice(),
-      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || ""
+      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "", repsList: (d.repsList||[]).slice()
     };
     while(clean.weights.length<4) clean.weights.push("");
     if(ed.recId){
@@ -1195,14 +1212,15 @@
     });
     main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
     box.appendChild(main);
+    var filledReps = (rec.repsList||[]).filter(function(x){ return String(x).trim()!==""; });
     var srParts = [];
-    if(rec.sets) srParts.push(rec.sets + " 組");
-    if(rec.reps) srParts.push(rec.reps + " 下");
+    if(filledReps.length) srParts.push(filledReps.join("・") + " 下（" + filledReps.length + " 組）");
+    else if(rec.sets || rec.reps) srParts.push((rec.sets?rec.sets+" 組":"") + (rec.sets&&rec.reps?" × ":"") + (rec.reps?rec.reps+" 下":""));
     if(rec.feel && rec.feel.trim()) srParts.push("感受：" + rec.feel.trim());
     if(srParts.length){
       var sr = document.createElement("div");
       sr.className = "rl-memo";
-      sr.textContent = srParts.join(" × ").replace(" 下 × 感受", " 下・感受");
+      sr.textContent = srParts.join("・");
       box.appendChild(sr);
     }
     if(rec.memo && rec.memo.trim()){
@@ -1340,24 +1358,58 @@
     foot.appendChild(addW); foot.appendChild(cnt);
     box.appendChild(foot);
 
-    /* 組數 / 下 / 感受 */
+    /* 每組下數分開填 + 感受 */
     var srWrap = document.createElement("div");
-    srWrap.className = "rec-memo sr-row";
-    [["sets","組數","組"],["reps","下","下"],["feel","感受",""]].forEach(function(cfg){
+    srWrap.className = "rec-memo";
+    var srLab = document.createElement("label");
+    srLab.textContent = "每組下數（組別分開填）";
+    srWrap.appendChild(srLab);
+    if(!Array.isArray(d.repsList) || !d.repsList.length) d.repsList = ["","","",""];
+    var repsRow = document.createElement("div");
+    repsRow.className = "reps-row";
+    d.repsList.forEach(function(val, idx){
       var cell = document.createElement("div");
-      cell.className = "sr-cell" + (cfg[0]==="feel" ? " sr-feel" : "");
-      var lab = document.createElement("label");
-      lab.textContent = cfg[1];
+      cell.className = "rep-cell";
+      var cap = document.createElement("span");
+      cap.className = "rep-cap"; cap.textContent = "第" + (idx+1) + "組";
       var inp = document.createElement("input");
-      inp.type = cfg[0]==="feel" ? "text" : "number";
-      if(cfg[0]!=="feel"){ inp.inputMode = "numeric"; inp.min = "0"; }
-      inp.placeholder = cfg[0]==="feel" ? "例如：很順、左肩緊" : cfg[2];
-      inp.value = d[cfg[0]] || "";
-      inp.setAttribute("aria-label", cfg[1]);
-      inp.addEventListener("input", function(){ d[cfg[0]] = inp.value; ed.dirty = true; });
-      cell.appendChild(lab); cell.appendChild(inp);
-      srWrap.appendChild(cell);
+      inp.type = "number"; inp.inputMode = "numeric"; inp.min = "0";
+      inp.placeholder = "下"; inp.value = val || "";
+      inp.setAttribute("aria-label", "第" + (idx+1) + "組下數");
+      inp.addEventListener("input", function(){ d.repsList[idx] = inp.value; ed.dirty = true; });
+      cell.appendChild(cap); cell.appendChild(inp);
+      if(d.repsList.length > 1){
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "rep-del"; del.textContent = "×";
+        del.setAttribute("aria-label", "刪除第" + (idx+1) + "組");
+        del.addEventListener("click", function(){ d.repsList.splice(idx,1); ed.dirty = true; render(); });
+        cell.appendChild(del);
+      }
+      repsRow.appendChild(cell);
     });
+    srWrap.appendChild(repsRow);
+    var srFoot = document.createElement("div");
+    srFoot.className = "sr-foot";
+    var addSet = document.createElement("button");
+    addSet.type = "button"; addSet.className = "btn small ghost";
+    addSet.textContent = "＋ 加一組";
+    addSet.addEventListener("click", function(){
+      if(d.repsList.length>=20) return;
+      d.repsList.push(""); ed.dirty = true; render();
+    });
+    srFoot.appendChild(addSet);
+    srWrap.appendChild(srFoot);
+    var feelCell = document.createElement("div");
+    feelCell.className = "sr-cell sr-feel";
+    var feelLab = document.createElement("label");
+    feelLab.textContent = "感受";
+    var feelInp = document.createElement("input");
+    feelInp.type = "text"; feelInp.placeholder = "例如：很順、左肩緊";
+    feelInp.value = d.feel || "";
+    feelInp.setAttribute("aria-label", "感受");
+    feelInp.addEventListener("input", function(){ d.feel = feelInp.value; ed.dirty = true; });
+    feelCell.appendChild(feelLab); feelCell.appendChild(feelInp);
+    srWrap.appendChild(feelCell);
     box.appendChild(srWrap);
 
     /* per-record memo */
