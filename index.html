@@ -176,6 +176,9 @@
   }
   .icon-btn.danger.armed{background:var(--danger);border-color:var(--danger);color:#fff;width:auto;padding:0 12px;font-size:13px;font-weight:800}
 
+  .alt-tips-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+  .alt-tips-row .alt-row{margin-top:0}
+  .alt-tips-row .tips-add{margin:0}
   .alt-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
   .alt-label{font-size:12px;font-weight:800;color:var(--muted)}
   .alt-chip{border:1px solid var(--line);background:var(--surface2);color:var(--muted);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:800;max-width:100%}
@@ -960,7 +963,8 @@
       });
       altRow.appendChild(altDel);
     }
-    card.appendChild(altRow);
+    var altTipsRow = document.createElement("div"); altTipsRow.className="alt-tips-row";
+    altTipsRow.appendChild(altRow); card.appendChild(altTipsRow);
 
     /* ---- 要領說明：有打字才顯示 ---- */
     var tipsText = (item.tips || "").trim();
@@ -1006,7 +1010,7 @@
       var tAdd = document.createElement("button");
       tAdd.type = "button"; tAdd.className = "tips-add"; tAdd.textContent = "＋ 要領說明";
       tAdd.addEventListener("click", function(){ ui.tipsOpen[item.id] = true; render(); });
-      card.appendChild(tAdd);
+      altTipsRow.appendChild(tAdd);
     }
 
     /* ---- 重量紀錄：預設只顯示最新 2 筆，一行摘要 ---- */
