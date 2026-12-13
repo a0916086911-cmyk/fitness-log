@@ -1379,29 +1379,6 @@
       card.appendChild(addRow);
     }
 
-    /* ---- 項目共用備忘錄 + 語音 ---- */
-    var lab2 = document.createElement("div");
-    lab2.className = "sec-label"; lab2.textContent = "備忘錄";
-    card.appendChild(lab2);
-
-    var memo = document.createElement("textarea");
-    memo.className = "memo";
-    memo.placeholder = "動作、組數、感受……";
-    memo.value = item.memo;
-    memo.setAttribute("aria-label","備忘錄");
-    memo.addEventListener("input", function(){ item.memo = memo.value; save(); });
-    memo.addEventListener("paste", function(e){
-      var items = (e.clipboardData || {}).items || [];
-      for(var i=0;i<items.length;i++){
-        if(items[i].type && items[i].type.indexOf("image")===0){
-          var f = items[i].getAsFile();
-          if(f){ e.preventDefault(); addMediaFiles(item, [f]); }
-        }
-      }
-    });
-    card.appendChild(memo);
-    card.appendChild(buildMemoVoice(item));
-
     var mediaRow = document.createElement("div");
     mediaRow.style.marginTop = "10px";
     var addMedia = document.createElement("button");
@@ -1712,6 +1689,30 @@
     rmTa.addEventListener("input", function(){ d.memo = rmTa.value; ed.dirty = true; });
     rmWrap.appendChild(rmLab); rmWrap.appendChild(rmTa);
     box.appendChild(rmWrap);
+
+    /* ---- 項目共用備忘錄 + 語音 ---- */
+    var lab2 = document.createElement("div");
+    lab2.className = "sec-label"; lab2.textContent = "備忘錄";
+    box.appendChild(lab2);
+
+    var memo = document.createElement("textarea");
+    memo.className = "memo";
+    memo.placeholder = "動作、組數、感受……";
+    memo.value = item.memo;
+    memo.setAttribute("aria-label","備忘錄");
+    memo.addEventListener("input", function(){ item.memo = memo.value; save(); });
+    memo.addEventListener("paste", function(e){
+      var items = (e.clipboardData || {}).items || [];
+      for(var i=0;i<items.length;i++){
+        if(items[i].type && items[i].type.indexOf("image")===0){
+          var f = items[i].getAsFile();
+          if(f){ e.preventDefault(); addMediaFiles(item, [f]); }
+        }
+      }
+    });
+    box.appendChild(memo);
+    box.appendChild(buildMemoVoice(item));
+
 
     /* voice input for date + weights */
     var vBtn = document.createElement("button");
