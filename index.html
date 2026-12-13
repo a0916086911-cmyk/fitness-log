@@ -662,14 +662,15 @@
     var copy = JSON.parse(JSON.stringify(state));
     DATA_IDS.forEach(function(cid){
       (copy.cats[cid].items||[]).forEach(function(it){
-        (it.media||[]).forEach(function(m){ delete m.dataUrl; });
-        (it.audioNotes||[]).forEach(function(a){ delete a.dataUrl; });
+        (it.media||[]).forEach(function(m){ if(storedMediaIds[m.id]) delete m.dataUrl; });
+        (it.audioNotes||[]).forEach(function(a){ if(storedMediaIds[a.id]) delete a.dataUrl; });
       });
     });
     return copy;
   }
   function idbPut(id, dataUrl, cb){
-    if(!idb || !id || !dataUrl || storedMediaIds[id]){ if(cb) cb(true); return; }
+    if(storedMediaIds[id]){ if(cb) cb(true); return; }
+    if(!idb || !id || !dataUrl){ if(cb) cb(false); return; }
     try{
       var tx = idb.transaction("media","readwrite");
       tx.objectStore("media").put(dataUrl, id);
@@ -745,7 +746,10 @@
   }
   function saveNow(){
     clearTimeout(saveTimer);
-    persistMedia();
+    persistMedia(function(ok){ if(ok && idb) writeLocal(); });
+    writeLocal();
+  }
+  function writeLocal(){
     try{
       /* IndexedDB 可用時，localStorage 只存文字版；不可用才退回舊方式全存 */
       var toSave = idbFailed ? state : strippedState();
@@ -2143,16 +2147,17 @@
 
   document.getElementById("exportBtn").addEventListener("click", function(){
     flushEditing();
-    var mediaPending = false;
-    eachMediaEntry(function(m){ if(!m.dataUrl) mediaPending = true; });
-    if(mediaPending && !idbFailed){ showNotice("照片／影片還在載入，等幾秒再匯出備份。", true); return; }
+    var mediaMissing = 0;
+    eachMediaEntry(function(m){ if(!m.dataUrl) mediaMissing++; });
     var blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "健身課表備份-" + today() + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
-    showNotice("備份檔已下載，換手機時用「匯入備份」就能還原。");
+    showNotice(mediaMissing
+      ? "備份檔已下載，但有 " + mediaMissing + " 個照片／影片還沒載入、沒包進去。等幾秒再匯出一次比較完整。"
+      : "備份檔已下載，換手機時用「匯入備份」就能還原。", !!mediaMissing);
   });
 
   var importFile = document.getElementById("importFile");
