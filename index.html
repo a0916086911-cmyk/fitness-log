@@ -295,6 +295,7 @@
   .wcount{font-size:12px;color:var(--muted);font-weight:700}
 
   /* Voice */
+  .voice-btn-inline{flex:1 1 auto;width:auto;margin:0;padding:10px 12px;font-size:14px}
   .voice-btn{
     width:100%;margin-top:12px;min-height:44px;border:1.5px dashed var(--line);background:var(--surface2);color:var(--ink);
     border-radius:12px;padding:9px 12px;font-weight:800;font-size:14.5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -1551,6 +1552,12 @@
     });
     ug.appendChild(ulab); ug.appendChild(useg);
     row.appendChild(ug);
+    /* 語音填日期重量按鈕放在器材那一排 */
+    var vBtn = document.createElement("button");
+    vBtn.type = "button"; vBtn.className = "voice-btn voice-btn-inline" + (ed.listening ? " listening" : "");
+    vBtn.textContent = ed.listening ? "🎤 聆聽中……點這裡停止" : "🎤 用說的填日期和重量";
+    vBtn.addEventListener("click", function(){ startEditorVoice(item); });
+    row.appendChild(vBtn);
     box.appendChild(row);
 
     var noteRow = document.createElement("div");
@@ -1686,12 +1693,6 @@
     box.appendChild(buildMemoVoice(item));
 
 
-    /* voice input for date + weights */
-    var vBtn = document.createElement("button");
-    vBtn.type = "button"; vBtn.className = "voice-btn" + (ed.listening ? " listening" : "");
-    vBtn.textContent = ed.listening ? "🎤 聆聽中……請說話（點這裡停止）" : "🎤 用說的填日期和重量";
-    vBtn.addEventListener("click", function(){ startEditorVoice(item); });
-    box.appendChild(vBtn);
     if(ed.listening){
       var hint = document.createElement("div");
       hint.className = "voice-heard";
