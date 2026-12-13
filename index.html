@@ -1234,9 +1234,6 @@
     var altRow = document.createElement("div"); altRow.className = "alt-row";
     if(item.alts.length){
       var al = document.createElement("span"); al.className="alt-label"; al.textContent="器材："; altRow.appendChild(al);
-      var curChip = document.createElement("button"); curChip.type="button"; curChip.className="alt-chip on";
-      curChip.textContent = (item.curIsAlt ? "替代・" : "") + (item.name || "未命名");
-      altRow.appendChild(curChip);
       item.alts.forEach(function(alt, ai){
         var chip = document.createElement("button"); chip.type="button"; chip.className="alt-chip";
         chip.textContent = (alt.isAlt ? "替代・" : "") + (alt.name || "未命名");
