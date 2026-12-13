@@ -1689,7 +1689,8 @@
     var memo = document.createElement("textarea");
     memo.className = "memo";
     memo.placeholder = "動作、組數、感受……";
-    memo.value = d.memo || item.memo || "";
+    if(!d.memo && item.memo) d.memo = item.memo;
+    memo.value = d.memo || "";
     memo.setAttribute("aria-label","備忘錄");
     memo.addEventListener("input", function(){ d.memo = memo.value; ed.dirty = true; });
     memo.addEventListener("paste", function(e){
