@@ -332,6 +332,15 @@
   .rep-cell input:focus{outline:2px solid var(--accent);background:var(--surface)}
   .rep-del{position:absolute;top:14px;right:-4px;width:20px;height:20px;border:none;border-radius:50%;background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.18)}
   .sr-foot{margin:8px 0 10px}
+  .set-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;position:relative}
+  .set-cap{font-size:13px;font-weight:900;color:var(--muted);flex:none;min-width:44px}
+  .set-w{width:58px;box-sizing:border-box;padding:9px 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px;text-align:center}
+  .set-reps{width:52px;box-sizing:border-box;padding:9px 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px;text-align:center}
+  .set-w:focus,.set-reps:focus{outline:2px solid var(--accent);background:var(--surface)}
+  .set-add-plate{border:1.5px dashed var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:5px 9px;font-size:12.5px;font-weight:800}
+  .set-times{font-weight:900;color:var(--muted)}
+  .set-unit{font-size:12px;color:var(--muted);font-weight:700}
+  .set-del{position:static;flex:none}
 
   /* Memo voice: two buttons in one row */
   .memo-voice-row{display:flex;gap:8px;margin-top:10px}
@@ -470,7 +479,7 @@
     return s;
   }
   function newRecord(){
-    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""] };
+    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["","","",""],reps:""},{weights:["","","",""],reps:""},{weights:["","","",""],reps:""},{weights:["","","",""],reps:""}] };
   }
   function newItem(){
     return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false };
@@ -503,7 +512,20 @@
         return rl;
       })(),
       feel: typeof r.feel==="string" ? r.feel : "",
-      equipName: typeof r.equipName==="string" ? r.equipName : ""
+      equipName: typeof r.equipName==="string" ? r.equipName : "",
+      setsList: (function(){
+        if(Array.isArray(r.setsList) && r.setsList.length){
+          return r.setsList.slice(0,20).map(function(s){
+            s = s || {};
+            var sw = Array.isArray(s.weights) ? s.weights.slice(0,20).map(function(x){ return x==null?"":String(x); }) : [""];
+            while(sw.length<4) sw.push("");
+            return { weights: sw, reps: s.reps==null ? "" : String(s.reps) };
+          });
+        }
+        var rl2 = Array.isArray(r.repsList) ? r.repsList.filter(function(x){ return String(x).trim()!==""; }) : [];
+        if(rl2.length) return rl2.map(function(rp){ return { weights: w.slice(), reps: String(rp) }; });
+        return [{ weights: w.slice(), reps: r.reps==null ? "" : String(r.reps) }];
+      })()
     };
   }
   function normItem(it){
@@ -837,7 +859,7 @@
   function cloneRecord(rec){
     return {
       id: rec.id, date: rec.date, note: rec.note, equipment: rec.equipment,
-      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice(), equipName: rec.equipName||""
+      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice(), equipName: rec.equipName||"", setsList: JSON.parse(JSON.stringify(rec.setsList||[{weights:rec.weights.slice(),reps:""}]))
     };
   }
   function openEditor(item, rec){
@@ -867,6 +889,7 @@
         ui.editing.draft.sets = prev.rec.sets || "";
         ui.editing.draft.reps = prev.rec.reps || "";
         ui.editing.draft.repsList = (prev.rec.repsList||["","","",""]).slice();
+        ui.editing.draft.setsList = JSON.parse(JSON.stringify(prev.rec.setsList||[{weights:prev.rec.weights.slice(),reps:""}]));
       }
       if(item.curIsAlt && item.name && item.name.trim()) ui.editing.draft.note = item.name.trim();
     }
@@ -874,8 +897,11 @@
     render();
   }
   function validateDraft(d){
-    for(var i=0;i<d.weights.length;i++){
-      var v = String(d.weights[i]).trim();
+    var allW = [];
+    (d.setsList||[]).forEach(function(s){ (s.weights||[]).forEach(function(w){ allW.push(w); }); });
+    if(!allW.length) allW = d.weights || [];
+    for(var i=0;i<allW.length;i++){
+      var v = String(allW[i]).trim();
       if(v!=="" && isNaN(Number(v))) return false;
     }
     return true;
@@ -887,13 +913,23 @@
     if(!item){ ui.editing = null; return true; }
     if(!validateDraft(ed.draft)) return false;
     var d = ed.draft;
+    var cleanSets = JSON.parse(JSON.stringify(d.setsList || [{weights:d.weights.slice(),reps:""}]));
+    var heaviest = cleanSets.slice().sort(function(a,b){
+      var ta=0,tb=0;
+      a.weights.forEach(function(w){ ta += Number(w)||0; });
+      b.weights.forEach(function(w){ tb += Number(w)||0; });
+      return tb-ta;
+    })[0];
     var clean = {
       id: ed.recId || d.id,
       date: d.date || "",
       note: d.note || "",
       equipment: d.equipment, unit: d.unit,
-      weights: d.weights.slice(),
-      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "", repsList: (d.repsList||[]).slice(), equipName: (item.name||"").trim()
+      weights: heaviest ? heaviest.weights.slice() : d.weights.slice(),
+      memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "",
+      repsList: cleanSets.map(function(s){ return s.reps || ""; }),
+      setsList: cleanSets,
+      equipName: (item.name||"").trim()
     };
     while(clean.weights.length<4) clean.weights.push("");
     if(ed.recId){
@@ -1112,12 +1148,17 @@
   }
 
   function recTotal(rec){
-    var s = 0, has = false;
-    (rec.weights||[]).forEach(function(w){
-      var v = Number(String(w).trim());
-      if(String(w).trim() !== "" && !isNaN(v)){ s += v; has = true; }
+    var best = null;
+    var lists = (rec.setsList && rec.setsList.length) ? rec.setsList.map(function(s){ return s.weights||[]; }) : [rec.weights||[]];
+    lists.forEach(function(ws){
+      var s = 0, has = false;
+      ws.forEach(function(w){
+        var v = Number(String(w).trim());
+        if(String(w).trim() !== "" && !isNaN(v)){ s += v; has = true; }
+      });
+      if(has && (best === null || s > best)) best = s;
     });
-    return has ? s : null;
+    return best;
   }
   function isBreakthrough(item, rec){
     var total = recTotal(rec);
@@ -1373,264 +1414,76 @@
     mediaRow.appendChild(addMedia); mediaRow.appendChild(fileIn);
     card.appendChild(mediaRow);
 
-    var grid = document.createElement("div");
-    grid.className = "media-grid";
-    item.media.forEach(function(m){
-      var box = document.createElement("div");
-      box.className = "media-item";
-      var el;
-      if(m.type==="video"){
-        el = document.createElement("video");
-        el.src = m.dataUrl; el.muted = true; el.playsInline = true; el.preload = "metadata";
-        var tag = document.createElement("span");
-        tag.className = "vtag"; tag.textContent = "▶ 影片";
-        box.appendChild(tag);
-      }else{
-        el = document.createElement("img");
-        el.src = m.dataUrl; el.alt = m.name || "備忘錄照片";
-      }
-      el.addEventListener("click", function(){ openLightbox(m); });
-      var md = document.createElement("button");
-      md.type = "button"; md.className = "mdel"; md.textContent = "✕";
-      md.setAttribute("aria-label","移除這張照片或影片");
-      md.addEventListener("click", function(ev){
-        ev.stopPropagation();
-        item.media.splice(item.media.indexOf(m),1);
-        idbDelete(m.id);
-        saveNow(); render();
-      });
-      box.appendChild(el); box.appendChild(md);
-      grid.appendChild(box);
-    });
-    card.appendChild(grid);
-
-    return card;
-  }
-
-  function buildRecordLine(item, rec){
-    var box = document.createElement("div");
-    var breakthrough = isBreakthrough(item, rec);
-    var decrease = !breakthrough && isDecrease(item, rec);
-    box.className = "record-line" + (breakthrough ? " breakthrough" : (decrease ? " decrease" : ""));
-    var main = document.createElement("div");
-    main.className = "rl-main";
-    var sum = recSummary(rec);
-    var txt = document.createElement("div");
-    txt.className = "rl-summary";
-    var dSpan = document.createElement("span");
-    dSpan.className = "rl-date"; dSpan.textContent = sum.datePart;
-    txt.appendChild(dSpan);
-    txt.appendChild(document.createTextNode("　" + sum.wPart));
-    var editBtn = document.createElement("button");
-    editBtn.type = "button"; editBtn.className = "btn small"; editBtn.textContent = "編輯重量";
-    editBtn.addEventListener("click", function(){ openEditor(item, rec); });
-    var delBtn = document.createElement("button");
-    delBtn.type = "button"; delBtn.className = "icon-btn danger"; delBtn.innerHTML = "🗑";
-    delBtn.title = "刪除這筆紀錄"; delBtn.setAttribute("aria-label","刪除這筆紀錄");
-    delBtn.addEventListener("click", function(){
-      askConfirm("確定刪除這筆紀錄？", "「" + sum.datePart + " " + sum.wPart + "」刪掉後，30 秒內還可以按「復原」救回來。", "確定刪除", function(){
-        var idx = item.records.indexOf(rec);
-        if(idx<0) return;
-        item.records.splice(idx,1);
-        saveNow(); render();
-        showUndo({ itemId:item.id, rec:rec, index:idx });
-      });
-    });
-    main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
-    box.appendChild(main);
-    if(breakthrough || decrease){
-      var badge = document.createElement("div");
-      badge.className = breakthrough ? "break-badge" : "decrease-badge";
-      badge.textContent = breakthrough ? "🏆 重量突破" : "📉 重量減少";
-      box.appendChild(badge);
-    }
-    var filledReps = (rec.repsList||[]).filter(function(x){ return String(x).trim()!==""; });
-    var srParts = [];
-    if(filledReps.length) srParts.push(filledReps.join("・") + " 下（" + filledReps.length + " 組）");
-    else if(rec.sets || rec.reps) srParts.push((rec.sets?rec.sets+" 組":"") + (rec.sets&&rec.reps?" × ":"") + (rec.reps?rec.reps+" 下":""));
-    if(rec.feel && rec.feel.trim()) srParts.push("感受：" + rec.feel.trim());
-    if(srParts.length){
-      var sr = document.createElement("div");
-      sr.className = "rl-memo";
-      sr.textContent = srParts.join("・");
-      box.appendChild(sr);
-    }
-    if(rec.memo && rec.memo.trim()){
-      var rm = document.createElement("div");
-      rm.className = "rl-memo";
-      var rl = document.createElement("span");
-      rl.className = "rl-memo-label"; rl.textContent = "這筆的備忘錄";
-      rm.appendChild(rl);
-      rm.appendChild(document.createTextNode(rec.memo));
-      box.appendChild(rm);
-    }
-    return box;
-  }
-
-  function buildEditor(item){
-    var ed = ui.editing;
-    var d = ed.draft;
-    var box = document.createElement("div");
-    box.className = "record";
-
-    var title = document.createElement("div");
-    title.className = "ed-title";
-    title.textContent = ed.recId ? "編輯這筆紀錄" : "新增紀錄";
-    box.appendChild(title);
-
-    var row = document.createElement("div");
-    row.className = "record-row";
-
-    var date = document.createElement("input");
-    date.type = "date"; date.className = "date-input"; date.value = d.date || "";
-    date.setAttribute("aria-label","日期");
-    date.addEventListener("change", function(){ d.date = date.value; ed.dirty = true; syncPreview(); });
-    row.appendChild(date);
-
-    var eg = document.createElement("span");
-    var elab = document.createElement("span"); elab.className="seg-label"; elab.textContent = "器材";
-    var eseg = document.createElement("span"); eseg.className = "seg";
-    [["plate","槓片"],["dumbbell","啞鈴"]].forEach(function(p){
-      var b = document.createElement("button");
-      b.type="button"; b.textContent = p[1];
-      if(d.equipment===p[0]) b.className="on";
-      b.addEventListener("click", function(){
-        if(d.equipment===p[0]) return;
-        d.equipment = p[0]; ed.dirty = true; render();
-      });
-      eseg.appendChild(b);
-    });
-    eg.appendChild(elab); eg.appendChild(eseg);
-    row.appendChild(eg);
-
-    var ug = document.createElement("span");
-    var ulab = document.createElement("span"); ulab.className="seg-label"; ulab.textContent = "單位";
-    var useg = document.createElement("span"); useg.className = "seg unit";
-    [["kg","公斤"],["lb","磅"]].forEach(function(p){
-      var b = document.createElement("button");
-      b.type="button"; b.textContent = p[1];
-      if(d.unit===p[0]) b.className="on";
-      b.addEventListener("click", function(){
-        if(d.unit===p[0]) return;
-        d.unit = p[0]; ed.dirty = true; render();
-      });
-      useg.appendChild(b);
-    });
-    ug.appendChild(ulab); ug.appendChild(useg);
-    row.appendChild(ug);
-    box.appendChild(row);
-
-    var noteRow = document.createElement("div");
-    noteRow.className = "date-note-row";
-    var dnLabel = document.createElement("span");
-    dnLabel.className = "dn-label"; dnLabel.textContent = "日期備註";
-    var noteWrap = document.createElement("span");
-    noteWrap.className = "note-wrap";
-    var brL = document.createElement("span"); brL.className = "bracket"; brL.textContent = "（";
-    var noteIn = document.createElement("input");
-    noteIn.type = "text"; noteIn.placeholder = "備註，可不填"; noteIn.value = d.note || "";
-    noteIn.setAttribute("aria-label","日期括號備註");
-    var brR = document.createElement("span"); brR.className = "bracket"; brR.textContent = "）";
-    noteWrap.appendChild(brL); noteWrap.appendChild(noteIn); noteWrap.appendChild(brR);
-    var preview = document.createElement("span");
-    preview.className = "date-preview";
-    function syncPreview(){
-      var dd = d.date || "";
-      var n = (d.note || "").trim();
-      preview.textContent = (dd && n) ? dd + "（" + n + "）" : "";
-    }
-    noteIn.addEventListener("input", function(){ d.note = noteIn.value; ed.dirty = true; syncPreview(); });
-    syncPreview();
-    noteRow.appendChild(dnLabel); noteRow.appendChild(noteWrap); noteRow.appendChild(preview);
-    box.appendChild(noteRow);
-
-    var grid = document.createElement("div");
-    grid.className = "weights";
+    /* 每組各自的槓片 + 下數 */
+    if(!Array.isArray(d.setsList) || !d.setsList.length) d.setsList = [{weights:d.weights.slice(),reps:""}];
     var noun = d.equipment==="plate" ? "槓片" : "啞鈴";
     var unitTxt = d.unit==="lb" ? "磅" : "公斤";
-    d.weights.forEach(function(w, wi){
-      var cell = document.createElement("div");
-      cell.className = "wcell";
-      var lb = document.createElement("label");
-      lb.textContent = noun + " " + (wi+1);
-      var wrow = document.createElement("div");
-      wrow.className = "winput-row";
-      var inp = document.createElement("input");
-      inp.type = "number"; inp.inputMode = "decimal"; inp.min = "0"; inp.step = "any";
-      inp.placeholder = "0"; inp.value = w;
-      inp.setAttribute("aria-label", noun + " " + (wi+1) + " 重量（" + unitTxt + "）");
-      inp.addEventListener("input", function(){ d.weights[wi] = inp.value; ed.dirty = true; });
-      var suffix = document.createElement("span");
-      suffix.className = "wunit"; suffix.textContent = unitTxt;
-      wrow.appendChild(inp); wrow.appendChild(suffix);
-      var wd = document.createElement("button");
-      wd.type="button"; wd.className="wdel"; wd.textContent="✕";
-      wd.setAttribute("aria-label","刪除" + noun + " " + (wi+1));
-      wd.addEventListener("click", function(){
-        if(d.weights.length<=1){ showNotice("至少要留一個重量欄位。", true); return; }
-        d.weights.splice(wi,1); ed.dirty = true; render();
+    var setsWrap = document.createElement("div");
+    setsWrap.className = "rec-memo";
+    var setsLab = document.createElement("label");
+    setsLab.textContent = "每組" + noun + "與下數（每組重量可不同）";
+    setsWrap.appendChild(setsLab);
+    d.setsList.forEach(function(setObj, si){
+      var setRow = document.createElement("div");
+      setRow.className = "set-row";
+      var cap = document.createElement("span");
+      cap.className = "set-cap"; cap.textContent = "第" + (si+1) + "組";
+      setRow.appendChild(cap);
+      setObj.weights.forEach(function(w, wi){
+        var inp = document.createElement("input");
+        inp.type = "number"; inp.inputMode = "decimal"; inp.min = "0"; inp.step = "any";
+        inp.className = "set-w"; inp.placeholder = noun;
+        inp.value = w;
+        inp.setAttribute("aria-label", "第" + (si+1) + "組" + noun + " " + (wi+1) + "（" + unitTxt + "）");
+        inp.addEventListener("input", function(){ setObj.weights[wi] = inp.value; ed.dirty = true; });
+        setRow.appendChild(inp);
       });
-      cell.appendChild(lb); cell.appendChild(wrow); cell.appendChild(wd);
-      grid.appendChild(cell);
+      var addPlate = document.createElement("button");
+      addPlate.type = "button"; addPlate.className = "set-add-plate"; addPlate.textContent = "＋" + noun;
+      addPlate.addEventListener("click", function(){
+        if(setObj.weights.length>=20) return;
+        setObj.weights.push(""); ed.dirty = true; render();
+      });
+      setRow.appendChild(addPlate);
+      var times = document.createElement("span");
+      times.className = "set-times"; times.textContent = "×";
+      setRow.appendChild(times);
+      var repInp = document.createElement("input");
+      repInp.type = "number"; repInp.inputMode = "numeric"; repInp.min = "0";
+      repInp.className = "set-reps"; repInp.placeholder = "下";
+      repInp.value = setObj.reps || "";
+      repInp.setAttribute("aria-label", "第" + (si+1) + "組下數");
+      repInp.addEventListener("input", function(){ setObj.reps = repInp.value; ed.dirty = true; });
+      setRow.appendChild(repInp);
+      var unitSpan = document.createElement("span");
+      unitSpan.className = "set-unit"; unitSpan.textContent = unitTxt + "・下";
+      setRow.appendChild(unitSpan);
+      if(d.setsList.length > 1){
+        var delSet = document.createElement("button");
+        delSet.type = "button"; delSet.className = "rep-del set-del"; delSet.textContent = "×";
+        delSet.setAttribute("aria-label", "刪除第" + (si+1) + "組");
+        delSet.addEventListener("click", function(){ d.setsList.splice(si,1); ed.dirty = true; render(); });
+        setRow.appendChild(delSet);
+      }
+      setsWrap.appendChild(setRow);
     });
-    box.appendChild(grid);
-
-    var foot = document.createElement("div");
-    foot.className = "record-foot";
-    var addW = document.createElement("button");
-    addW.type="button"; addW.className="btn small";
-    addW.textContent = d.equipment==="plate" ? "＋ 再加一塊槓片" : "＋ 再加一個啞鈴";
-    if(d.weights.length>=MAXW) addW.disabled = true;
-    addW.addEventListener("click", function(){
-      if(d.weights.length>=MAXW) return;
-      d.weights.push(""); ed.dirty = true; render();
+    var setsFoot = document.createElement("div");
+    setsFoot.className = "sr-foot";
+    var addSetBtn = document.createElement("button");
+    addSetBtn.type = "button"; addSetBtn.className = "btn small ghost";
+    addSetBtn.textContent = "＋ 加一組";
+    addSetBtn.addEventListener("click", function(){
+      if(d.setsList.length>=20) return;
+      var lastSet = d.setsList[d.setsList.length-1];
+      d.setsList.push({ weights: lastSet.weights.slice(), reps: lastSet.reps || "" });
+      ed.dirty = true; render();
     });
-    var cnt = document.createElement("span");
-    cnt.className = "wcount"; cnt.textContent = d.weights.length + " / " + MAXW;
-    foot.appendChild(addW); foot.appendChild(cnt);
-    box.appendChild(foot);
+    setsFoot.appendChild(addSetBtn);
+    setsWrap.appendChild(setsFoot);
+    box.appendChild(setsWrap);
 
-    /* 每組下數分開填 + 感受 */
     var srWrap = document.createElement("div");
     srWrap.className = "rec-memo";
-    var srLab = document.createElement("label");
-    srLab.textContent = "每組下數（組別分開填）";
-    srWrap.appendChild(srLab);
-    if(!Array.isArray(d.repsList) || !d.repsList.length) d.repsList = ["","","",""];
-    var repsRow = document.createElement("div");
-    repsRow.className = "reps-row";
-    d.repsList.forEach(function(val, idx){
-      var cell = document.createElement("div");
-      cell.className = "rep-cell";
-      var cap = document.createElement("span");
-      cap.className = "rep-cap"; cap.textContent = "第" + (idx+1) + "組";
-      var inp = document.createElement("input");
-      inp.type = "number"; inp.inputMode = "numeric"; inp.min = "0";
-      inp.placeholder = "下"; inp.value = val || "";
-      inp.setAttribute("aria-label", "第" + (idx+1) + "組下數");
-      inp.addEventListener("input", function(){ d.repsList[idx] = inp.value; ed.dirty = true; });
-      cell.appendChild(cap); cell.appendChild(inp);
-      if(d.repsList.length > 1){
-        var del = document.createElement("button");
-        del.type = "button"; del.className = "rep-del"; del.textContent = "×";
-        del.setAttribute("aria-label", "刪除第" + (idx+1) + "組");
-        del.addEventListener("click", function(){ d.repsList.splice(idx,1); ed.dirty = true; render(); });
-        cell.appendChild(del);
-      }
-      repsRow.appendChild(cell);
-    });
-    srWrap.appendChild(repsRow);
-    var srFoot = document.createElement("div");
-    srFoot.className = "sr-foot";
-    var addSet = document.createElement("button");
-    addSet.type = "button"; addSet.className = "btn small ghost";
-    addSet.textContent = "＋ 加一組";
-    addSet.addEventListener("click", function(){
-      if(d.repsList.length>=20) return;
-      d.repsList.push(""); ed.dirty = true; render();
-    });
-    srFoot.appendChild(addSet);
-    srWrap.appendChild(srFoot);
     var feelCell = document.createElement("div");
     feelCell.className = "sr-cell sr-feel";
     var feelLab = document.createElement("label");
@@ -1731,6 +1584,7 @@
         var w = p.weights.slice(0, MAXW);
         while(w.length<4) w.push("");
         ed.draft.weights = w;
+        if(ed.draft.setsList && ed.draft.setsList[0]) ed.draft.setsList[0].weights = w.slice();
       }
       ed.dirty = true;
       ed.heard = transcript;
