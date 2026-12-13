@@ -1972,17 +1972,22 @@
     var f = importFile.files && importFile.files[0];
     importFile.value = "";
     if(!f) return;
+    showNotice("正在讀取備份檔，檔案較大時請稍等，不要關閉課表。");
     var rd = new FileReader();
+    rd.onerror = function(){ showNotice("備份檔讀取失敗，請確認檔案還在「檔案」裡再試一次。", true); };
     rd.onload = function(){
+      var parsed;
+      try{ parsed = JSON.parse(rd.result); }
+      catch(e){ showNotice("這個檔案不是有效的課表備份（格式讀不懂），匯入失敗。", true); return; }
+      if(!parsed || !parsed.cats){ showNotice("這個檔案不是課表備份（缺少課表資料），匯入失敗。", true); return; }
       try{
-        var parsed = JSON.parse(rd.result);
-        if(!parsed || !parsed.cats) throw new Error("bad");
         state = normalize(parsed);
         storedMediaIds = {};
         ui.editing = null;
-        saveNow(); render();
-        showNotice("備份已匯入，課表已還原。");
-      }catch(e){ showNotice("這個檔案不是有效的課表備份，匯入失敗。", true); }
+        render();
+        saveNow();
+        showNotice("備份已匯入，課表已還原。照片影片正在存入大容量空間，請等幾秒再關閉。");
+      }catch(e){ showNotice("匯入時發生錯誤（" + (e && e.message ? e.message : "未知") + "），請截圖給皮皮。", true); }
     };
     rd.readAsText(f);
   });
