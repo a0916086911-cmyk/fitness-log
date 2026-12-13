@@ -876,15 +876,17 @@
       dirty: false, heard: "", err: "", listening: false
     };
     if(!rec){
-      var curName = (item.name||"").trim();
+      var normName = function(s){ return (s||"").replace(/\s+/g," ").trim(); };
+      var curName = normName(item.name);
       var prev = null;
       var sorted = sortedRecords(item);
       for(var pi=0; pi<sorted.length; pi++){
         var pr = sorted[pi].rec;
-        var owner = (pr.equipName||"").trim() || (pr.note||"").trim();
+        var owner = normName(pr.equipName) || normName(pr.note);
         if(curName && owner === curName){ prev = sorted[pi]; break; }
         if(!item.curIsAlt && !owner){ prev = sorted[pi]; break; }
       }
+      if(!prev && !item.curIsAlt && sorted.length) prev = sorted[0];
       if(prev){
         ui.editing.draft.equipment = prev.rec.equipment;
         ui.editing.draft.unit = prev.rec.unit;
