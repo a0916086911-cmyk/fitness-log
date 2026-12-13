@@ -1677,19 +1677,6 @@
     srWrap.appendChild(feelCell);
     box.appendChild(srWrap);
 
-    /* per-record memo */
-    var rmWrap = document.createElement("div");
-    rmWrap.className = "rec-memo";
-    var rmLab = document.createElement("label");
-    rmLab.textContent = "備忘錄（跟著這筆日期一起存）";
-    var rmTa = document.createElement("textarea");
-    rmTa.placeholder = "這天的動作、組數、感受……";
-    rmTa.value = d.memo || "";
-    rmTa.setAttribute("aria-label","這筆紀錄的備忘錄");
-    rmTa.addEventListener("input", function(){ d.memo = rmTa.value; ed.dirty = true; });
-    rmWrap.appendChild(rmLab); rmWrap.appendChild(rmTa);
-    box.appendChild(rmWrap);
-
     /* ---- 項目共用備忘錄 + 語音 ---- */
     var lab2 = document.createElement("div");
     lab2.className = "sec-label"; lab2.textContent = "備忘錄";
