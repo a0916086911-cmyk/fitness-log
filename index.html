@@ -1614,7 +1614,13 @@
         inp.className = "set-w"; inp.placeholder = noun;
         inp.value = w;
         inp.setAttribute("aria-label", "第" + (si+1) + "組" + noun + " " + (wi+1) + "（" + unitTxt + "）");
-        inp.addEventListener("input", function(){ setObj.weights[wi] = inp.value; ed.dirty = true; });
+        inp.addEventListener("input", function(){
+          setObj.weights[wi] = inp.value; ed.dirty = true;
+          /* 後面還沒填的組自動帶入這一組的重量，改過的組不覆蓋 */
+          for(var j=si+1;j<d.setsList.length;j++){
+            if(String(d.setsList[j].weights[wi]||"").trim()==="") d.setsList[j].weights[wi] = inp.value;
+          }
+        });
         setRow.appendChild(inp);
       });
       var addPlate = document.createElement("button");
@@ -1632,7 +1638,12 @@
       repInp.className = "set-reps"; repInp.placeholder = "下";
       repInp.value = setObj.reps || "";
       repInp.setAttribute("aria-label", "第" + (si+1) + "組下數");
-      repInp.addEventListener("input", function(){ setObj.reps = repInp.value; ed.dirty = true; });
+      repInp.addEventListener("input", function(){
+        setObj.reps = repInp.value; ed.dirty = true;
+        for(var j=si+1;j<d.setsList.length;j++){
+          if(String(d.setsList[j].reps||"").trim()==="") d.setsList[j].reps = repInp.value;
+        }
+      });
       setRow.appendChild(repInp);
       var unitSpan = document.createElement("span");
       unitSpan.className = "set-unit"; unitSpan.textContent = unitTxt + "・下";
