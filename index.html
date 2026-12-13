@@ -479,7 +479,7 @@
     return s;
   }
   function newRecord(){
-    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["","","",""],reps:""},{weights:["","","",""],reps:""},{weights:["","","",""],reps:""},{weights:["","","",""],reps:""}] };
+    return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""}] };
   }
   function newItem(){
     return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false };
@@ -518,7 +518,7 @@
           return r.setsList.slice(0,20).map(function(s){
             s = s || {};
             var sw = Array.isArray(s.weights) ? s.weights.slice(0,20).map(function(x){ return x==null?"":String(x); }) : [""];
-            while(sw.length<4) sw.push("");
+            while(sw.length<2) sw.push("");
             return { weights: sw, reps: s.reps==null ? "" : String(s.reps) };
           });
         }
@@ -1598,6 +1598,10 @@
 
     /* 每組各自的槓片 + 下數 */
     if(!Array.isArray(d.setsList) || !d.setsList.length) d.setsList = [{weights:d.weights.slice(),reps:""}];
+    d.setsList.forEach(function(s){
+      while(s.weights.length>2 && String(s.weights[s.weights.length-1]).trim()==="") s.weights.pop();
+      while(s.weights.length<2) s.weights.push("");
+    });
     var noun = d.equipment==="plate" ? "槓片" : "啞鈴";
     var unitTxt = d.unit==="lb" ? "磅" : "公斤";
     var setsWrap = document.createElement("div");
