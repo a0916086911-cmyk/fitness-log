@@ -1662,21 +1662,6 @@
     setsWrap.appendChild(setsFoot);
     box.appendChild(setsWrap);
 
-    var srWrap = document.createElement("div");
-    srWrap.className = "rec-memo";
-    var feelCell = document.createElement("div");
-    feelCell.className = "sr-cell sr-feel";
-    var feelLab = document.createElement("label");
-    feelLab.textContent = "感受";
-    var feelInp = document.createElement("input");
-    feelInp.type = "text"; feelInp.placeholder = "例如：很順、左肩緊";
-    feelInp.value = d.feel || "";
-    feelInp.setAttribute("aria-label", "感受");
-    feelInp.addEventListener("input", function(){ d.feel = feelInp.value; ed.dirty = true; });
-    feelCell.appendChild(feelLab); feelCell.appendChild(feelInp);
-    srWrap.appendChild(feelCell);
-    box.appendChild(srWrap);
-
     /* ---- 項目共用備忘錄 + 語音 ---- */
     var lab2 = document.createElement("div");
     lab2.className = "sec-label"; lab2.textContent = "備忘錄（跟著這筆日期一起存）";
