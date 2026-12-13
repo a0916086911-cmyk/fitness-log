@@ -1536,6 +1536,12 @@
     });
     eg.appendChild(elab); eg.appendChild(eseg);
     row.appendChild(eg);
+    var vBtn = document.createElement("button");
+    vBtn.type = "button"; vBtn.className = "voice-btn voice-btn-inline" + (ed.listening ? " listening" : "");
+    vBtn.textContent = ed.listening ? "🎤 聆聽中" : "🎤 用說的填";
+    vBtn.title = "用說的填日期和重量";
+    vBtn.addEventListener("click", function(){ startEditorVoice(item); });
+    row.appendChild(vBtn);
 
     var ug = document.createElement("span");
     var ulab = document.createElement("span"); ulab.className="seg-label"; ulab.textContent = "單位";
@@ -1552,12 +1558,6 @@
     });
     ug.appendChild(ulab); ug.appendChild(useg);
     row.appendChild(ug);
-    /* 語音填日期重量按鈕放在器材那一排 */
-    var vBtn = document.createElement("button");
-    vBtn.type = "button"; vBtn.className = "voice-btn voice-btn-inline" + (ed.listening ? " listening" : "");
-    vBtn.textContent = ed.listening ? "🎤 聆聽中……點這裡停止" : "🎤 用說的填日期和重量";
-    vBtn.addEventListener("click", function(){ startEditorVoice(item); });
-    row.appendChild(vBtn);
     box.appendChild(row);
 
     var noteRow = document.createElement("div");
