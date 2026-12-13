@@ -1385,17 +1385,6 @@
       card.appendChild(addRow);
     }
 
-    /* 備忘錄有內容時顯示在外層 */
-    if(item.memo && item.memo.trim()){
-      var memoShow = document.createElement("div");
-      memoShow.className = "rl-memo";
-      var memoLab = document.createElement("span");
-      memoLab.className = "rl-memo-label"; memoLab.textContent = "備忘錄";
-      memoShow.appendChild(memoLab);
-      memoShow.appendChild(document.createTextNode(item.memo));
-      card.appendChild(memoShow);
-    }
-
     var mediaRow = document.createElement("div");
     mediaRow.style.marginTop = "10px";
     var addMedia = document.createElement("button");
@@ -1700,9 +1689,9 @@
     var memo = document.createElement("textarea");
     memo.className = "memo";
     memo.placeholder = "動作、組數、感受……";
-    memo.value = item.memo;
+    memo.value = d.memo || item.memo || "";
     memo.setAttribute("aria-label","備忘錄");
-    memo.addEventListener("input", function(){ item.memo = memo.value; save(); });
+    memo.addEventListener("input", function(){ d.memo = memo.value; ed.dirty = true; });
     memo.addEventListener("paste", function(e){
       var items = (e.clipboardData || {}).items || [];
       for(var i=0;i<items.length;i++){
@@ -1943,7 +1932,13 @@
       transcript = transcript.trim();
       activeRecognition = null; ui.listeningItemId = null;
       if(transcript){
-        item.memo = item.memo ? (item.memo.replace(/\s+$/,"") + "\n" + transcript) : transcript;
+        if(ui.editing && ui.editing.itemId===item.id){
+          var dm = ui.editing.draft.memo || "";
+          ui.editing.draft.memo = dm ? (dm.replace(/\s+$/,"") + "\n" + transcript) : transcript;
+          ui.editing.dirty = true;
+        }else{
+          item.memo = item.memo ? (item.memo.replace(/\s+$/,"") + "\n" + transcript) : transcript;
+        }
         ui.memoVoice[item.id].heard = transcript;
         ui.memoVoice[item.id].err = "";
         saveNow();
