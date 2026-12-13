@@ -1385,6 +1385,17 @@
       card.appendChild(addRow);
     }
 
+    /* 備忘錄有內容時顯示在外層 */
+    if(item.memo && item.memo.trim()){
+      var memoShow = document.createElement("div");
+      memoShow.className = "rl-memo";
+      var memoLab = document.createElement("span");
+      memoLab.className = "rl-memo-label"; memoLab.textContent = "備忘錄";
+      memoShow.appendChild(memoLab);
+      memoShow.appendChild(document.createTextNode(item.memo));
+      card.appendChild(memoShow);
+    }
+
     var mediaRow = document.createElement("div");
     mediaRow.style.marginTop = "10px";
     var addMedia = document.createElement("button");
