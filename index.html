@@ -1414,6 +1414,185 @@
     mediaRow.appendChild(addMedia); mediaRow.appendChild(fileIn);
     card.appendChild(mediaRow);
 
+    var grid = document.createElement("div");
+    grid.className = "media-grid";
+    item.media.forEach(function(m){
+      var box = document.createElement("div");
+      box.className = "media-item";
+      var el;
+      if(m.type==="video"){
+        el = document.createElement("video");
+        el.src = m.dataUrl; el.muted = true; el.playsInline = true; el.preload = "metadata";
+        var tag = document.createElement("span");
+        tag.className = "vtag"; tag.textContent = "▶ 影片";
+        box.appendChild(tag);
+      }else{
+        el = document.createElement("img");
+        el.src = m.dataUrl; el.alt = m.name || "備忘錄照片";
+      }
+      el.addEventListener("click", function(){ openLightbox(m); });
+      var md = document.createElement("button");
+      md.type = "button"; md.className = "mdel"; md.textContent = "✕";
+      md.setAttribute("aria-label","移除這張照片或影片");
+      md.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        item.media.splice(item.media.indexOf(m),1);
+        idbDelete(m.id);
+        saveNow(); render();
+      });
+      box.appendChild(el); box.appendChild(md);
+      grid.appendChild(box);
+    });
+    card.appendChild(grid);
+
+    return card;
+  }
+
+  function buildRecordLine(item, rec){
+    var box = document.createElement("div");
+    var breakthrough = isBreakthrough(item, rec);
+    var decrease = !breakthrough && isDecrease(item, rec);
+    box.className = "record-line" + (breakthrough ? " breakthrough" : (decrease ? " decrease" : ""));
+    var main = document.createElement("div");
+    main.className = "rl-main";
+    var sum = recSummary(rec);
+    var txt = document.createElement("div");
+    txt.className = "rl-summary";
+    var dSpan = document.createElement("span");
+    dSpan.className = "rl-date"; dSpan.textContent = sum.datePart;
+    txt.appendChild(dSpan);
+    txt.appendChild(document.createTextNode("　" + sum.wPart));
+    var editBtn = document.createElement("button");
+    editBtn.type = "button"; editBtn.className = "btn small"; editBtn.textContent = "編輯重量";
+    editBtn.addEventListener("click", function(){ openEditor(item, rec); });
+    var delBtn = document.createElement("button");
+    delBtn.type = "button"; delBtn.className = "icon-btn danger"; delBtn.innerHTML = "🗑";
+    delBtn.title = "刪除這筆紀錄"; delBtn.setAttribute("aria-label","刪除這筆紀錄");
+    delBtn.addEventListener("click", function(){
+      askConfirm("確定刪除這筆紀錄？", "「" + sum.datePart + " " + sum.wPart + "」刪掉後，30 秒內還可以按「復原」救回來。", "確定刪除", function(){
+        var idx = item.records.indexOf(rec);
+        if(idx<0) return;
+        item.records.splice(idx,1);
+        saveNow(); render();
+        showUndo({ itemId:item.id, rec:rec, index:idx });
+      });
+    });
+    main.appendChild(txt); main.appendChild(editBtn); main.appendChild(delBtn);
+    box.appendChild(main);
+    if(breakthrough || decrease){
+      var badge = document.createElement("div");
+      badge.className = breakthrough ? "break-badge" : "decrease-badge";
+      badge.textContent = breakthrough ? "🏆 重量突破" : "📉 重量減少";
+      box.appendChild(badge);
+    }
+    var unitTxt2 = rec.unit==="lb" ? "磅" : "公斤";
+    var setLines = [];
+    (rec.setsList||[]).forEach(function(s, si){
+      var ws2 = (s.weights||[]).filter(function(w){ return String(w).trim()!==""; });
+      if(!ws2.length && !String(s.reps||"").trim()) return;
+      var line = "第" + (si+1) + "組";
+      if(ws2.length) line += " " + ws2.join("+") + " " + unitTxt2;
+      if(String(s.reps||"").trim()) line += " × " + s.reps + " 下";
+      setLines.push(line);
+    });
+    var srParts = [];
+    if(setLines.length > 1 || (setLines.length === 1 && (rec.setsList[0].reps||"").trim())) srParts.push(setLines.join("・"));
+    if(rec.feel && rec.feel.trim()) srParts.push("感受：" + rec.feel.trim());
+    if(srParts.length){
+      var sr = document.createElement("div");
+      sr.className = "rl-memo";
+      sr.textContent = srParts.join("・");
+      box.appendChild(sr);
+    }
+    if(rec.memo && rec.memo.trim()){
+      var rm = document.createElement("div");
+      rm.className = "rl-memo";
+      var rl = document.createElement("span");
+      rl.className = "rl-memo-label"; rl.textContent = "這筆的備忘錄";
+      rm.appendChild(rl);
+      rm.appendChild(document.createTextNode(rec.memo));
+      box.appendChild(rm);
+    }
+    return box;
+  }
+
+  function buildEditor(item){
+    var ed = ui.editing;
+    var d = ed.draft;
+    var box = document.createElement("div");
+    box.className = "record";
+
+    var title = document.createElement("div");
+    title.className = "ed-title";
+    title.textContent = ed.recId ? "編輯這筆紀錄" : "新增紀錄";
+    box.appendChild(title);
+
+    var row = document.createElement("div");
+    row.className = "record-row";
+
+    var date = document.createElement("input");
+    date.type = "date"; date.className = "date-input"; date.value = d.date || "";
+    date.setAttribute("aria-label","日期");
+    date.addEventListener("change", function(){ d.date = date.value; ed.dirty = true; syncPreview(); });
+    row.appendChild(date);
+
+    var eg = document.createElement("span");
+    var elab = document.createElement("span"); elab.className="seg-label"; elab.textContent = "器材";
+    var eseg = document.createElement("span"); eseg.className = "seg";
+    [["plate","槓片"],["dumbbell","啞鈴"]].forEach(function(p){
+      var b = document.createElement("button");
+      b.type="button"; b.textContent = p[1];
+      if(d.equipment===p[0]) b.className="on";
+      b.addEventListener("click", function(){
+        if(d.equipment===p[0]) return;
+        d.equipment = p[0]; ed.dirty = true; render();
+      });
+      eseg.appendChild(b);
+    });
+    eg.appendChild(elab); eg.appendChild(eseg);
+    row.appendChild(eg);
+
+    var ug = document.createElement("span");
+    var ulab = document.createElement("span"); ulab.className="seg-label"; ulab.textContent = "單位";
+    var useg = document.createElement("span"); useg.className = "seg unit";
+    [["kg","公斤"],["lb","磅"]].forEach(function(p){
+      var b = document.createElement("button");
+      b.type="button"; b.textContent = p[1];
+      if(d.unit===p[0]) b.className="on";
+      b.addEventListener("click", function(){
+        if(d.unit===p[0]) return;
+        d.unit = p[0]; ed.dirty = true; render();
+      });
+      useg.appendChild(b);
+    });
+    ug.appendChild(ulab); ug.appendChild(useg);
+    row.appendChild(ug);
+    box.appendChild(row);
+
+    var noteRow = document.createElement("div");
+    noteRow.className = "date-note-row";
+    var dnLabel = document.createElement("span");
+    dnLabel.className = "dn-label"; dnLabel.textContent = "日期備註";
+    var noteWrap = document.createElement("span");
+    noteWrap.className = "note-wrap";
+    var brL = document.createElement("span"); brL.className = "bracket"; brL.textContent = "（";
+    var noteIn = document.createElement("input");
+    noteIn.type = "text"; noteIn.placeholder = "備註，可不填"; noteIn.value = d.note || "";
+    noteIn.setAttribute("aria-label","日期括號備註");
+    var brR = document.createElement("span"); brR.className = "bracket"; brR.textContent = "）";
+    noteWrap.appendChild(brL); noteWrap.appendChild(noteIn); noteWrap.appendChild(brR);
+    var preview = document.createElement("span");
+    preview.className = "date-preview";
+    function syncPreview(){
+      var dd = d.date || "";
+      var n = (d.note || "").trim();
+      preview.textContent = (dd && n) ? dd + "（" + n + "）" : "";
+    }
+    noteIn.addEventListener("input", function(){ d.note = noteIn.value; ed.dirty = true; syncPreview(); });
+    syncPreview();
+    noteRow.appendChild(dnLabel); noteRow.appendChild(noteWrap); noteRow.appendChild(preview);
+    box.appendChild(noteRow);
+
     /* 每組各自的槓片 + 下數 */
     if(!Array.isArray(d.setsList) || !d.setsList.length) d.setsList = [{weights:d.weights.slice(),reps:""}];
     var noun = d.equipment==="plate" ? "槓片" : "啞鈴";
