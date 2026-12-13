@@ -342,6 +342,11 @@
   .set-times{font-weight:900;color:var(--muted)}
   .set-unit{font-size:12px;color:var(--muted);font-weight:700}
   .set-del{position:static;flex:none}
+  .set-done-btn{flex:none;border:1.5px solid #1db954;background:transparent;color:#1db954;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:900}
+  .set-done-btn.on{background:#1db954;color:#000}
+  .set-row.set-done{background:#000;border-radius:12px;padding:8px}
+  .set-row.set-done *{color:#000 !important;border-color:#000 !important;background:#000 !important}
+  .set-row.set-done .set-done-btn{background:#1db954 !important;color:#000 !important;border-color:#1db954 !important}
 
   /* Memo voice: two buttons in one row */
   .memo-voice-row{display:flex;gap:8px;margin-top:10px}
@@ -1599,7 +1604,7 @@
     setsWrap.appendChild(setsLab);
     d.setsList.forEach(function(setObj, si){
       var setRow = document.createElement("div");
-      setRow.className = "set-row";
+      setRow.className = "set-row" + (setObj.done ? " set-done" : "");
       var cap = document.createElement("span");
       cap.className = "set-cap"; cap.textContent = "第" + (si+1) + "組";
       setRow.appendChild(cap);
@@ -1645,6 +1650,13 @@
       var unitSpan = document.createElement("span");
       unitSpan.className = "set-unit"; unitSpan.textContent = unitTxt + "・下";
       setRow.appendChild(unitSpan);
+      var doneSet = document.createElement("button");
+      doneSet.type = "button";
+      doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
+      doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
+      doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); });
+      setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
         delSet.type = "button"; delSet.className = "rep-del set-del"; delSet.textContent = "×";
