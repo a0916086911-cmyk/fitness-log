@@ -1464,7 +1464,11 @@
     var dSpan = document.createElement("span");
     dSpan.className = "rl-date"; dSpan.textContent = sum.datePart;
     txt.appendChild(dSpan);
-    txt.appendChild(document.createTextNode("　" + sum.wPart));
+    /* 下方已有每組明細時，上方不再重複顯示槓片重量 */
+    var hasSetDetail = (rec.setsList||[]).some(function(s){
+      return (s.weights||[]).some(function(w){ return String(w).trim()!==""; }) || String(s.reps||"").trim()!=="";
+    });
+    if(!hasSetDetail) txt.appendChild(document.createTextNode("　" + sum.wPart));
     var editBtn = document.createElement("button");
     editBtn.type = "button"; editBtn.className = "btn small"; editBtn.textContent = "編輯重量";
     editBtn.addEventListener("click", function(){ openEditor(item, rec); });
