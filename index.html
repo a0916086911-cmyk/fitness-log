@@ -1621,6 +1621,7 @@
             if(String(d.setsList[j].weights[wi]||"").trim()==="") d.setsList[j].weights[wi] = inp.value;
           }
         });
+        inp.addEventListener("change", function(){ render(); });
         setRow.appendChild(inp);
       });
       var addPlate = document.createElement("button");
@@ -1644,6 +1645,7 @@
           if(String(d.setsList[j].reps||"").trim()==="") d.setsList[j].reps = repInp.value;
         }
       });
+      repInp.addEventListener("change", function(){ render(); });
       setRow.appendChild(repInp);
       var unitSpan = document.createElement("span");
       unitSpan.className = "set-unit"; unitSpan.textContent = unitTxt + "・下";
