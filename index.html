@@ -1421,10 +1421,16 @@
       card.appendChild(addRow);
     }
 
-    var chartRecs = sortedRecords(item).map(function(x){return x.rec;}).reverse()
-      .filter(function(r){ return recTotal(r); });
-    if(chartRecs.length >= 2){
-      var vals = chartRecs.map(function(r){ return recTotal(r); });
+    var chartGroups = {};
+    sortedRecords(item).map(function(x){return x.rec;}).reverse()
+      .filter(function(r){ return recTotal(r); })
+      .forEach(function(r){
+        var key = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
+        (chartGroups[key] = chartGroups[key] || []).push(recTotal(r));
+      });
+    Object.keys(chartGroups).forEach(function(key){
+      var vals = chartGroups[key];
+      if(vals.length < 2) return;
       var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
       var pts = vals.map(function(v,i){
         var x = 6 + i*(288/(vals.length-1));
@@ -1433,10 +1439,10 @@
       }).join(" ");
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
-      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線（最重那組）</div>'
+      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(key) + '（最重那組）</div>'
         + '<svg viewBox="0 0 300 60" style="width:100%;height:60px"><polyline points="'+pts+'" fill="none" stroke="#e4571d" stroke-width="3" stroke-linejoin="round"/></svg>';
       card.appendChild(chart);
-    }
+    });
     var mediaRow = document.createElement("div");
     mediaRow.style.marginTop = "10px";
     var addMedia = document.createElement("button");
