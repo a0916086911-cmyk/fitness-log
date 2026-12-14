@@ -1156,10 +1156,18 @@
       listEl.appendChild(d);
     }else{
       var q=(document.getElementById("searchBox")||{}).value||"";
+      var shown = 0;
       cat().items.forEach(function(item, idx){
         if(q && item.name.indexOf(q)<0 && !(item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;})) return;
+        shown++;
         listEl.appendChild(buildCard(item, idx));
       });
+      if(q && !shown){
+        var nd = document.createElement("div");
+        nd.className = "empty";
+        nd.innerHTML = "<b>這個類別沒有符合「" + esc(q) + "」的項目</b>搜尋只看目前類別，切到其他類別再搜一次。";
+        listEl.appendChild(nd);
+      }
     }
     renderCompleteBar();
   }
@@ -1411,8 +1419,10 @@
       sameBtn.addEventListener("click", function(){
         var sorted = sortedRecords(item);
         if(!sorted.length){ showNotice("還沒有紀錄可以複製，先新增一筆。", true); return; }
+        if(sorted[0].rec.date === today() && !confirm("今天已經有一筆這個項目的紀錄了，還要再複製一筆嗎？")) return;
         var copy = JSON.parse(JSON.stringify(sorted[0].rec));
-        copy.id = uid(); copy.date = today(); copy.equipName = item.name;
+        copy.id = uid(); copy.date = today();
+        if(!copy.equipName) copy.equipName = item.name;
         (copy.setsList||[]).forEach(function(s){ s.done = false; });
         item.records.push(copy); saveNow(); render();
         showNotice("已用今天日期複製上次紀錄。");
@@ -1423,9 +1433,10 @@
 
     var chartGroups = {};
     sortedRecords(item).map(function(x){return x.rec;}).reverse()
-      .filter(function(r){ return recTotal(r); })
+      .filter(function(r){ return recTotal(r) !== null; })
       .forEach(function(r){
-        var key = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
+        var name = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
+        var key = name + "|" + (r.equipment||"plate") + "|" + (r.unit||"kg");
         (chartGroups[key] = chartGroups[key] || []).push(recTotal(r));
       });
     Object.keys(chartGroups).forEach(function(key){
@@ -1439,9 +1450,11 @@
       }).join(" ");
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
+      var parts = key.split("|");
       var fullNames = [item.name].concat((item.alts||[]).map(function(a){return a.name;}));
-      var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===key;})[0] || key;
-      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(fullName) + '（最重那組）</div>'
+      var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===parts[0];})[0] || parts[0];
+      var unitTxt = parts[2]==="lb" ? "磅" : "公斤";
+      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(fullName) + '（最重那組・' + unitTxt + '）</div>'
         + '<svg viewBox="0 0 300 60" style="width:100%;height:60px"><polyline points="'+pts+'" fill="none" stroke="#e4571d" stroke-width="3" stroke-linejoin="round"/></svg>';
       card.appendChild(chart);
     });
@@ -2221,24 +2234,44 @@
       bar.addEventListener("click", function(){ clearInterval(restTimer); bar.remove(); });
       document.body.appendChild(bar);
     }
-    var left = sec;
+    var endAt = Date.now() + sec*1000;
+    var audioCtx = null;
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(AC){ audioCtx = new AC(); if(audioCtx.resume) audioCtx.resume(); }
+    }catch(e){}
+    function beep(){
+      if(!audioCtx) return;
+      [0,0.35,0.7].forEach(function(off){
+        try{
+          var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.frequency.value = 880; g.gain.value = 0.15;
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(audioCtx.currentTime + off); o.stop(audioCtx.currentTime + off + 0.25);
+        }catch(e){}
+      });
+    }
     function tick(){
-      bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
+      var left = Math.ceil((endAt - Date.now())/1000);
       if(left <= 0){
         clearInterval(restTimer);
         bar.textContent = "⏰ 休息結束，下一組！";
         if(navigator.vibrate) navigator.vibrate([200,100,200]);
+        beep();
         setTimeout(function(){ bar.remove(); }, 4000);
+        return;
       }
-      left--;
+      bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
     }
-    clearInterval(restTimer); tick(); restTimer = setInterval(tick, 1000);
+    clearInterval(restTimer); tick(); restTimer = setInterval(tick, 250);
   }
   document.getElementById("searchBox").addEventListener("input", function(){ render(); });
   (function(){
     var last = localStorage.getItem("fitness-last-export");
     var banner = document.getElementById("backupBanner");
-    if(banner && (!last || (Date.now()-Number(last)) > 14*86400000)){
+    if(banner && !last){
+      banner.innerHTML = '<div style="border:1.5px solid #e5484d;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-weight:800">⚠ 還沒記錄過匯出備份，建議按上方「匯出備份」存一份到檔案。</div>';
+    }else if(banner && (Date.now()-Number(last)) > 14*86400000){
       banner.innerHTML = '<div style="border:1.5px solid #e5484d;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-weight:800">⚠ 超過兩週沒匯出備份了，建議按上方「匯出備份」存一份到檔案。</div>';
     }
   })();
@@ -2251,8 +2284,10 @@
     a.href = URL.createObjectURL(blob);
     a.download = "健身課表備份-" + today() + ".json";
     document.body.appendChild(a); a.click(); a.remove();
-    localStorage.setItem("fitness-last-export", String(Date.now()));
-    var bb=document.getElementById("backupBanner"); if(bb) bb.innerHTML="";
+    if(!mediaMissing){
+      localStorage.setItem("fitness-last-export", String(Date.now()));
+      var bb=document.getElementById("backupBanner"); if(bb) bb.innerHTML="";
+    }
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
     showNotice(mediaMissing
       ? "備份檔已下載，但有 " + mediaMissing + " 個照片／影片還沒載入、沒包進去。等幾秒再匯出一次比較完整。"
