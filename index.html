@@ -1439,7 +1439,9 @@
       }).join(" ");
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
-      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(key) + '（最重那組）</div>'
+      var fullNames = [item.name].concat((item.alts||[]).map(function(a){return a.name;}));
+      var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===key;})[0] || key;
+      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(fullName) + '（最重那組）</div>'
         + '<svg viewBox="0 0 300 60" style="width:100%;height:60px"><polyline points="'+pts+'" fill="none" stroke="#e4571d" stroke-width="3" stroke-linejoin="round"/></svg>';
       card.appendChild(chart);
     });
