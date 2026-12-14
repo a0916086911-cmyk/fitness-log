@@ -1248,8 +1248,8 @@
       ["側平舉","纜繩側平舉"],
       ["直臂下拉","纜繩直臂下拉"],
       ["寬握下拉","寬握滑輪下拉"],
-      ["槓片坐姿划船","Hammer Strength 槓片式坐姿划船"],
-      ["Iso-Lateral","Hammer Strength 槓片式坐姿划船"],
+      ["槓片坐姿划船","槓片式坐姿划船"],
+      ["Iso-Lateral","槓片式坐姿划船"],
       ["窄握划船","坐姿窄握纜繩划船"],
       ["寬握划船","坐姿寬握纜繩划船"],
       ["反向飛鳥","反向飛鳥"],
@@ -1258,8 +1258,8 @@
       ["水平夾胸","槓片上斜胸推機"],
       ["夾胸","蝴蝶機夾胸"],
       ["握推","器械胸推"],
-      ["槓片上斜胸推","槓片式上斜胸推機"],
-      ["上斜胸推","槓片式上斜胸推機"],
+      ["槓片上斜胸推","槓片上斜胸推機"],
+      ["上斜胸推","槓片上斜胸推機"],
       ["上胸","器械上胸推"],
       ["雙槓撐體","雙槓撐體"],
       ["卷腹","器械卷腹"],
@@ -1293,7 +1293,7 @@
     name.placeholder = "項目名稱（例：臥推）";
     name.value = item.name;
     name.setAttribute("aria-label","項目名稱");
-    name.addEventListener("input", function(){ item.name = name.value; save(); });
+    name.addEventListener("input", function(){ item.name = name.value; var c = correctName(name.value); nameLabel.textContent = "項目名稱" + (c ? "（" + c + "）" : ""); save(); });
     var del = document.createElement("button");
     del.type = "button"; del.className = "icon-btn danger"; del.innerHTML = "🗑";
     del.title = "刪除這個項目"; del.dataset.armText = "確認刪除";
