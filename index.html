@@ -765,6 +765,23 @@
   }
 
   var noticeTimer = null;
+  function showBigRestNotice(label, streak){
+    var old=document.getElementById("bigRestModal"); if(old)old.remove();
+    var overlay=document.createElement("div"); overlay.id="bigRestModal";
+    overlay.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px";
+    var card=document.createElement("div");
+    card.style.cssText="background:var(--surface,#1a1d24);color:var(--ink,#fff);border:2px solid #e4571d;border-radius:24px;padding:36px 28px;text-align:center;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.5)";
+    card.innerHTML='<div style="font-size:64px;line-height:1">🛌</div>'
+      +'<div style="font-size:30px;font-weight:900;margin:18px 0 10px">明天是休息日</div>'
+      +'<div style="font-size:19px;line-height:1.7">「'+label+'」已完成<br>你已經連續練 '+streak+' 天了<br>好好恢復再練 💪</div>';
+    var btn=document.createElement("button");
+    btn.type="button"; btn.textContent="好，明天休息";
+    btn.style.cssText="margin-top:26px;width:100%;padding:16px;border:0;border-radius:16px;background:#e4571d;color:#fff;font-size:19px;font-weight:900";
+    btn.addEventListener("click",function(){overlay.remove();});
+    card.appendChild(btn); overlay.appendChild(card);
+    overlay.addEventListener("click",function(e){if(e.target===overlay)overlay.remove();});
+    document.body.appendChild(overlay);
+  }
   function showNotice(msg, isErr){
     var n = document.getElementById("notice");
     n.textContent = msg;
@@ -1112,7 +1129,7 @@
           saveNow(); render();
           window.scrollTo({top:0, behavior:"smooth"});
           if(streak >= 3){
-            showNotice("「" + finishedLabel + "」已完成。你已經連續練 " + streak + " 天了，明天是休息日，好好恢復再練。");
+            showBigRestNotice(finishedLabel, streak);
           }else{
             showNotice("「" + finishedLabel + "」已完成，已跳到下一個類別「" + step().label + "」。");
           }
