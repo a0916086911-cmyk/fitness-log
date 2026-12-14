@@ -1204,17 +1204,23 @@
     });
     return best;
   }
+  function isAssisted(item, rec){
+    var n = ((rec && rec.equipName) || item.name || "");
+    return n.indexOf("雙槓撐體")>=0 || n.indexOf("輔助")>=0;
+  }
   function isBreakthrough(item, rec){
     var total = recTotal(rec);
     if(total === null || !rec.date) return false;
-    var prevMax = null;
+    var prevMax = null, prevMin = null;
     item.records.forEach(function(r){
       if(r === rec || !r.date || r.date >= rec.date) return;
       if((r.equipName||"") !== (rec.equipName||"")) return;
       if(r.unit !== rec.unit || r.equipment !== rec.equipment) return;
       var t = recTotal(r);
       if(t !== null && (prevMax === null || t > prevMax)) prevMax = t;
+      if(t !== null && (prevMin === null || t < prevMin)) prevMin = t;
     });
+    if(isAssisted(item, rec)) return prevMin !== null && total < prevMin;
     return prevMax !== null && total > prevMax;
   }
   function isDecrease(item, rec){
@@ -1228,6 +1234,7 @@
       if(recTotal(r) === null) return;
       if(!prev || r.date > prev.date) prev = r;
     });
+    if(isAssisted(item, rec)) return prev !== null && total > recTotal(prev);
     return prev !== null && total < recTotal(prev);
   }
   function weekLabel(dateStr){
