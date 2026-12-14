@@ -1436,26 +1436,42 @@
       .filter(function(r){ return recTotal(r) !== null; })
       .forEach(function(r){
         var name = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
-        var key = name + "|" + (r.equipment||"plate") + "|" + (r.unit||"kg");
-        (chartGroups[key] = chartGroups[key] || []).push(recTotal(r));
+        var unit = r.unit || "kg";
+        chartGroups[unit] = chartGroups[unit] || {};
+        (chartGroups[unit][name] = chartGroups[unit][name] || []).push(recTotal(r));
       });
-    Object.keys(chartGroups).forEach(function(key){
-      var vals = chartGroups[key];
-      if(vals.length < 2) return;
-      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
-      var pts = vals.map(function(v,i){
-        var x = 6 + i*(288/(vals.length-1));
-        var y = mx===mn ? 30 : 52 - (v-mn)/(mx-mn)*44;
-        return x.toFixed(1)+","+y.toFixed(1);
-      }).join(" ");
+    var chartColors = ["#e4571d","#1db954","#1f6feb","#e5484d","#a259e6","#f5b301"];
+    Object.keys(chartGroups).forEach(function(unit){
+      var groups = chartGroups[unit];
+      var names = Object.keys(groups).filter(function(n){ return groups[n].length >= 1; });
+      var totalPts = names.reduce(function(s,n){ return s + groups[n].length; }, 0);
+      if(totalPts < 2) return;
+      var allVals = [];
+      names.forEach(function(n){ allVals = allVals.concat(groups[n]); });
+      var mn = Math.min.apply(null, allVals), mx = Math.max.apply(null, allVals);
+      var fullNames = [item.name].concat((item.alts||[]).map(function(a){return a.name;}));
+      var lines = "", legend = "";
+      names.forEach(function(name, gi){
+        var vals = groups[name];
+        var color = chartColors[gi % chartColors.length];
+        var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===name;})[0] || name;
+        legend += '<span style="color:'+color+';font-weight:900">━</span> ' + esc(fullName) + '　';
+        if(vals.length >= 2){
+          var pts = vals.map(function(v,i){
+            var x = 6 + i*(288/(vals.length-1));
+            var y = mx===mn ? 30 : 52 - (v-mn)/(mx-mn)*44;
+            return x.toFixed(1)+","+y.toFixed(1);
+          }).join(" ");
+          lines += '<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linejoin="round"/>';
+        }else{
+          var y1 = mx===mn ? 30 : 52 - (vals[0]-mn)/(mx-mn)*44;
+          lines += '<circle cx="150" cy="'+y1.toFixed(1)+'" r="4" fill="'+color+'"/>';
+        }
+      });
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
-      var parts = key.split("|");
-      var fullNames = [item.name].concat((item.alts||[]).map(function(a){return a.name;}));
-      var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===parts[0];})[0] || parts[0];
-      var unitTxt = parts[2]==="lb" ? "磅" : "公斤";
-      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線・' + esc(fullName) + '（最重那組・' + unitTxt + '）</div>'
-        + '<svg viewBox="0 0 300 60" style="width:100%;height:60px"><polyline points="'+pts+'" fill="none" stroke="#e4571d" stroke-width="3" stroke-linejoin="round"/></svg>';
+      chart.innerHTML = '<div style="font-size:13px;opacity:.85;font-weight:700">進步曲線（最重那組・' + (unit==="lb"?"磅":"公斤") + '）<br>' + legend + '</div>'
+        + '<svg viewBox="0 0 300 60" style="width:100%;height:60px">' + lines + '</svg>';
       card.appendChild(chart);
     });
     var mediaRow = document.createElement("div");
