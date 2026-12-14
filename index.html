@@ -427,6 +427,8 @@
     <button class="btn primary" id="addItemBtn" type="button">＋ 新增項目</button>
   </div>
 
+  <input id="searchBox" type="search" placeholder="🔍 搜尋項目名稱" style="width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#2b2f3a);background:var(--surface,#1a1d24);color:inherit;font-size:16px;margin:10px 0">
+  <div id="backupBanner"></div>
   <main id="list"></main>
 
   <div id="completeBar"></div>
@@ -1153,7 +1155,11 @@
       d.innerHTML = "<b>" + esc(step().label) + " 還沒有項目</b>點右上角「＋ 新增項目」，加上你的第一個動作就能開始記錄。";
       listEl.appendChild(d);
     }else{
-      cat().items.forEach(function(item, idx){ listEl.appendChild(buildCard(item, idx)); });
+      var q=(document.getElementById("searchBox")||{}).value||"";
+      cat().items.forEach(function(item, idx){
+        if(q && item.name.indexOf(q)<0 && !(item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;})) return;
+        listEl.appendChild(buildCard(item, idx));
+      });
     }
     renderCompleteBar();
   }
@@ -1398,10 +1404,39 @@
         item.doneMark = !item.doneMark;
         saveNow(); render();
       });
-      addRow.appendChild(addRec); addRow.appendChild(doneMarkBtn);
+      var sameBtn = document.createElement("button");
+      sameBtn.type = "button"; sameBtn.className = "btn small";
+      sameBtn.textContent = "跟上次一樣";
+      sameBtn.title = "用今天日期複製最近一筆紀錄";
+      sameBtn.addEventListener("click", function(){
+        var sorted = sortedRecords(item);
+        if(!sorted.length){ showNotice("還沒有紀錄可以複製，先新增一筆。", true); return; }
+        var copy = JSON.parse(JSON.stringify(sorted[0].rec));
+        copy.id = uid(); copy.date = today(); copy.equipName = item.name;
+        (copy.setsList||[]).forEach(function(s){ s.done = false; });
+        item.records.push(copy); saveNow(); render();
+        showNotice("已用今天日期複製上次紀錄。");
+      });
+      addRow.appendChild(addRec); addRow.appendChild(sameBtn); addRow.appendChild(doneMarkBtn);
       card.appendChild(addRow);
     }
 
+    var chartRecs = sortedRecords(item).map(function(x){return x.rec;}).reverse()
+      .filter(function(r){ return recTotal(r); });
+    if(chartRecs.length >= 2){
+      var vals = chartRecs.map(function(r){ return recTotal(r); });
+      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+      var pts = vals.map(function(v,i){
+        var x = 6 + i*(288/(vals.length-1));
+        var y = mx===mn ? 30 : 52 - (v-mn)/(mx-mn)*44;
+        return x.toFixed(1)+","+y.toFixed(1);
+      }).join(" ");
+      var chart = document.createElement("div");
+      chart.style.cssText = "margin-top:10px";
+      chart.innerHTML = '<div style="font-size:13px;opacity:.75;font-weight:700">進步曲線（最重那組）</div>'
+        + '<svg viewBox="0 0 300 60" style="width:100%;height:60px"><polyline points="'+pts+'" fill="none" stroke="#e4571d" stroke-width="3" stroke-linejoin="round"/></svg>';
+      card.appendChild(chart);
+    }
     var mediaRow = document.createElement("div");
     mediaRow.style.marginTop = "10px";
     var addMedia = document.createElement("button");
@@ -1676,7 +1711,7 @@
       doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
       doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
       doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
-      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); });
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(90); });
       setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
@@ -2169,6 +2204,36 @@
     if(last){ last.focus(); last.scrollIntoView({behavior:"smooth", block:"center"}); }
   });
 
+  var restTimer = null;
+  function startRestTimer(sec){
+    var bar = document.getElementById("restBar");
+    if(!bar){
+      bar = document.createElement("div"); bar.id = "restBar";
+      bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:18px;z-index:9998;background:#e4571d;color:#fff;border-radius:16px;padding:14px 18px;font-size:19px;font-weight:900;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)";
+      bar.addEventListener("click", function(){ clearInterval(restTimer); bar.remove(); });
+      document.body.appendChild(bar);
+    }
+    var left = sec;
+    function tick(){
+      bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
+      if(left <= 0){
+        clearInterval(restTimer);
+        bar.textContent = "⏰ 休息結束，下一組！";
+        if(navigator.vibrate) navigator.vibrate([200,100,200]);
+        setTimeout(function(){ bar.remove(); }, 4000);
+      }
+      left--;
+    }
+    clearInterval(restTimer); tick(); restTimer = setInterval(tick, 1000);
+  }
+  document.getElementById("searchBox").addEventListener("input", function(){ render(); });
+  (function(){
+    var last = localStorage.getItem("fitness-last-export");
+    var banner = document.getElementById("backupBanner");
+    if(banner && (!last || (Date.now()-Number(last)) > 14*86400000)){
+      banner.innerHTML = '<div style="border:1.5px solid #e5484d;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-weight:800">⚠ 超過兩週沒匯出備份了，建議按上方「匯出備份」存一份到檔案。</div>';
+    }
+  })();
   document.getElementById("exportBtn").addEventListener("click", function(){
     flushEditing();
     var mediaMissing = 0;
@@ -2178,6 +2243,8 @@
     a.href = URL.createObjectURL(blob);
     a.download = "健身課表備份-" + today() + ".json";
     document.body.appendChild(a); a.click(); a.remove();
+    localStorage.setItem("fitness-last-export", String(Date.now()));
+    var bb=document.getElementById("backupBanner"); if(bb) bb.innerHTML="";
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
     showNotice(mediaMissing
       ? "備份檔已下載，但有 " + mediaMissing + " 個照片／影片還沒載入、沒包進去。等幾秒再匯出一次比較完整。"
