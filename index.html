@@ -542,6 +542,7 @@
       id: it.id || uid(),
       name: typeof it.name==="string" ? it.name : "",
       tips: typeof it.tips==="string" ? it.tips : "",
+      tipsMap: (it.tipsMap && typeof it.tipsMap==="object") ? it.tipsMap : {},
       memo: typeof it.memo==="string" ? it.memo : "",
       media: Array.isArray(it.media) ? it.media.filter(function(m){ return m && (m.dataUrl || m.id); }).map(function(m){ return { id:m.id||uid(), type:m.type==="video"?"video":"image", name:m.name||"", dataUrl:m.dataUrl||"" }; }) : [],
       audioNotes: Array.isArray(it.audioNotes) ? it.audioNotes.filter(function(a){ return a && (a.dataUrl || a.id); }).map(function(a){
@@ -1317,22 +1318,26 @@
     var altTipsRow = document.createElement("div"); altTipsRow.className="alt-tips-row";
     altTipsRow.appendChild(altRow); card.appendChild(altTipsRow);
 
-    /* ---- 要領說明：有打字才顯示 ---- */
-    var tipsText = (item.tips || "").trim();
+    /* ---- 要領說明：原器材與替代器材分開，有打字才顯示 ---- */
+    item.tipsMap = item.tipsMap || {};
+    var tipsKey = (item.name || "").replace(/\s+/g," ").trim();
+    if(item.tips && !Object.keys(item.tipsMap).length) item.tipsMap[tipsKey] = item.tips;
+    var curTips = item.tipsMap[tipsKey] || "";
+    var tipsText = curTips.trim();
     if(ui.tipsOpen[item.id]){
       var te = document.createElement("div");
       te.className = "tips-edit";
       var ta = document.createElement("textarea");
       ta.placeholder = "動作要領、技巧、注意事項……";
-      ta.value = item.tips || "";
+      ta.value = curTips;
       ta.setAttribute("aria-label","要領說明");
-      ta.addEventListener("input", function(){ item.tips = ta.value; save(); });
+      ta.addEventListener("input", function(){ item.tipsMap[tipsKey] = ta.value; save(); });
       var trow = document.createElement("div");
       trow.className = "row";
       var tDone = document.createElement("button");
       tDone.type = "button"; tDone.className = "btn small primary"; tDone.textContent = "完成";
       tDone.addEventListener("click", function(){
-        item.tips = ta.value; saveNow();
+        item.tipsMap[tipsKey] = ta.value; saveNow();
         delete ui.tipsOpen[item.id];
         render();
       });
@@ -1348,13 +1353,13 @@
       var th = document.createElement("div");
       th.className = "tips-head";
       var tt = document.createElement("span");
-      tt.className = "tips-title"; tt.textContent = "要領說明";
+      tt.className = "tips-title"; tt.textContent = "要領說明・" + item.name;
       var tEdit = document.createElement("button");
       tEdit.type = "button"; tEdit.className = "link-btn"; tEdit.textContent = "編輯";
       tEdit.addEventListener("click", function(){ ui.tipsOpen[item.id] = true; render(); });
       th.appendChild(tt); th.appendChild(tEdit);
       var tx = document.createElement("div");
-      tx.className = "tips-text"; tx.textContent = item.tips;
+      tx.className = "tips-text"; tx.textContent = curTips;
       tb.appendChild(th); tb.appendChild(tx);
       card.appendChild(tb);
     }else{
