@@ -1191,7 +1191,7 @@
     return { datePart:datePart, wPart:wPart };
   }
 
-  function recTotal(rec){
+  function recTotal(rec, useMin){
     var best = null;
     var lists = (rec.setsList && rec.setsList.length) ? rec.setsList.map(function(s){ return s.weights||[]; }) : [rec.weights||[]];
     lists.forEach(function(ws){
@@ -1200,7 +1200,7 @@
         var v = Number(String(w).trim());
         if(String(w).trim() !== "" && !isNaN(v)){ s += v; has = true; }
       });
-      if(has && (best === null || s > best)) best = s;
+      if(has && (best === null || (useMin ? s < best : s > best))) best = s;
     });
     return best;
   }
@@ -1209,32 +1209,34 @@
     return n.indexOf("雙槓撐體")>=0 || n.indexOf("輔助")>=0;
   }
   function isBreakthrough(item, rec){
-    var total = recTotal(rec);
+    var assisted = isAssisted(item, rec);
+    var total = recTotal(rec, assisted);
     if(total === null || !rec.date) return false;
     var prevMax = null, prevMin = null;
     item.records.forEach(function(r){
       if(r === rec || !r.date || r.date >= rec.date) return;
       if((r.equipName||"") !== (rec.equipName||"")) return;
       if(r.unit !== rec.unit || r.equipment !== rec.equipment) return;
-      var t = recTotal(r);
+      var t = recTotal(r, assisted);
       if(t !== null && (prevMax === null || t > prevMax)) prevMax = t;
       if(t !== null && (prevMin === null || t < prevMin)) prevMin = t;
     });
-    if(isAssisted(item, rec)) return prevMin !== null && total < prevMin;
+    if(assisted) return prevMin !== null && total < prevMin;
     return prevMax !== null && total > prevMax;
   }
   function isDecrease(item, rec){
-    var total = recTotal(rec);
+    var assisted = isAssisted(item, rec);
+    var total = recTotal(rec, assisted);
     if(total === null || !rec.date) return false;
     var prev = null;
     item.records.forEach(function(r){
       if(r === rec || !r.date || r.date >= rec.date) return;
       if((r.equipName||"") !== (rec.equipName||"")) return;
       if(r.unit !== rec.unit || r.equipment !== rec.equipment) return;
-      if(recTotal(r) === null) return;
+      if(recTotal(r, assisted) === null) return;
       if(!prev || r.date > prev.date) prev = r;
     });
-    if(isAssisted(item, rec)) return prev !== null && total > recTotal(prev);
+    if(assisted) return prev !== null && total > recTotal(prev, true);
     return prev !== null && total < recTotal(prev);
   }
   function weekLabel(dateStr){
@@ -1487,7 +1489,7 @@
         var name = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
         var unit = r.unit || "kg";
         chartGroups[unit] = chartGroups[unit] || {};
-        (chartGroups[unit][name] = chartGroups[unit][name] || []).push(recTotal(r));
+        (chartGroups[unit][name] = chartGroups[unit][name] || []).push(recTotal(r, isAssisted(item, r)));
       });
     var chartColors = ["#e4571d","#1db954","#1f6feb","#e5484d","#a259e6","#f5b301"];
     Object.keys(chartGroups).forEach(function(unit){
@@ -1519,7 +1521,8 @@
       });
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
-      chart.innerHTML = '<div style="font-size:13px;opacity:.85;font-weight:700">進步曲線（最重那組・' + (unit==="lb"?"磅":"公斤") + '）<br>' + legend + '</div>'
+      var anyAssisted = names.some(function(n){ return n.indexOf("雙槓撐體")>=0 || n.indexOf("輔助")>=0; });
+      chart.innerHTML = '<div style="font-size:13px;opacity:.85;font-weight:700">進步曲線（最佳那組・' + (unit==="lb"?"磅":"公斤") + (anyAssisted ? '・輔助越少越進步' : '') + '）<br>' + legend + '</div>'
         + '<svg viewBox="0 0 300 60" style="width:100%;height:60px">' + lines + '</svg>';
       card.appendChild(chart);
     });
@@ -1610,7 +1613,8 @@
     if(breakthrough || decrease){
       var badge = document.createElement("div");
       badge.className = breakthrough ? "break-badge" : "decrease-badge";
-      badge.textContent = breakthrough ? "🏆 重量突破" : "📉 重量減少";
+      var assistedBadge = isAssisted(item, rec);
+      badge.textContent = breakthrough ? (assistedBadge ? "🏆 輔助減少・突破" : "🏆 重量突破") : (assistedBadge ? "📉 輔助增加" : "📉 重量減少");
       box.appendChild(badge);
     }
     var unitTxt2 = rec.unit==="lb" ? "磅" : "公斤";
