@@ -1591,7 +1591,7 @@
       altTipsRow.appendChild(tAdd);
     }
 
-    /* ---- 重量紀錄：預設只顯示最新 2 筆，一行摘要 ---- */
+    /* ---- 重量紀錄：預設只顯示最新日期的紀錄（同一天多筆全顯示），其他收起 ---- */
     var lab = document.createElement("div");
     lab.className = "sec-label"; lab.textContent = "重量紀錄";
     card.appendChild(lab);
@@ -1599,7 +1599,9 @@
     var sorted = sortedRecords(item);
     var expanded = !!ui.expanded[item.id];
     var editingThis = ui.editing && ui.editing.itemId===item.id;
-    var visible = expanded ? sorted : sorted.slice(0, 1);
+    var latestDate = sorted.length ? (sorted[0].rec.date || "") : "";
+    var collapsedVisible = latestDate ? sorted.filter(function(e){ return (e.rec.date || "") === latestDate; }) : sorted.slice(0, 1);
+    var visible = expanded ? sorted : collapsedVisible;
 
     visible.forEach(function(entry){
       var rec = entry.rec;
@@ -1610,10 +1612,10 @@
       }
     });
 
-    if(sorted.length > 1){
+    if(sorted.length > collapsedVisible.length){
       var more = document.createElement("button");
       more.type = "button"; more.className = "more-btn";
-      more.textContent = expanded ? "收起舊紀錄" : "顯示更多紀錄（還有 " + (sorted.length-1) + " 筆）";
+      more.textContent = expanded ? "收起舊紀錄" : "顯示更多紀錄（還有 " + (sorted.length-collapsedVisible.length) + " 筆）";
       more.addEventListener("click", function(){
         ui.expanded[item.id] = !expanded;
         render();
