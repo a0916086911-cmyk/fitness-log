@@ -1599,7 +1599,7 @@
     var sorted = sortedRecords(item);
     var expanded = !!ui.expanded[item.id];
     var editingThis = ui.editing && ui.editing.itemId===item.id;
-    var visible = expanded ? sorted : sorted.slice(0, 2);
+    var visible = expanded ? sorted : sorted.slice(0, 1);
 
     visible.forEach(function(entry){
       var rec = entry.rec;
@@ -1610,10 +1610,10 @@
       }
     });
 
-    if(sorted.length > 2){
+    if(sorted.length > 1){
       var more = document.createElement("button");
       more.type = "button"; more.className = "more-btn";
-      more.textContent = expanded ? "收起舊紀錄" : "顯示更多紀錄（還有 " + (sorted.length-2) + " 筆）";
+      more.textContent = expanded ? "收起舊紀錄" : "顯示更多紀錄（還有 " + (sorted.length-1) + " 筆）";
       more.addEventListener("click", function(){
         ui.expanded[item.id] = !expanded;
         render();
