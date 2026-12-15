@@ -175,7 +175,8 @@
   .add-rec-row .add-rec-btn{flex:1}
   .done-mark-btn{flex:none;border:1.5px solid var(--done);background:transparent;color:var(--done);border-radius:12px;padding:0 16px;font-size:15px;font-weight:900;cursor:pointer}
   .done-mark-btn.on{background:var(--done);color:#fff}
-  .name-label{font-size:13px;font-weight:900;color:var(--blue-ink);margin:0 0 6px 38px}
+  .name-label{font-size:13px;font-weight:900;color:var(--blue-ink);margin:0 0 6px 38px;display:flex;align-items:center;gap:8px}
+  .name-label-text{flex:1;min-width:0}
   .card-top{display:flex;gap:8px;align-items:center}
   .card-top .no{
     font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--accent);
@@ -339,7 +340,7 @@
   .rep-del{position:absolute;top:14px;right:-4px;width:20px;height:20px;border:none;border-radius:50%;background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.18)}
   .sr-foot{margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .last-hint{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-bottom:10px;font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.6}
-  .move-btn{width:30px;font-size:16px;font-weight:900}
+  .move-btn{width:34px;height:28px;font-size:16px;font-weight:900}
   .move-btn:disabled{opacity:.3}
   .set-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;position:relative}
   .set-cap{font-size:14px;font-weight:900;color:var(--text);flex:none;min-width:44px}
@@ -1435,8 +1436,11 @@
 
     var nameLabel = document.createElement("div");
     nameLabel.className = "name-label";
+    var nameLabelText = document.createElement("span");
+    nameLabelText.className = "name-label-text";
     var correct = correctName(item.name);
-    nameLabel.textContent = "項目名稱" + (correct ? "（" + correct + "）" : "");
+    nameLabelText.textContent = "項目名稱" + (correct ? "（" + correct + "）" : "");
+    nameLabel.appendChild(nameLabelText);
     card.appendChild(nameLabel);
 
     var top = document.createElement("div");
@@ -1451,7 +1455,7 @@
     name.addEventListener("input", function(){
       item.name = name.value;
       var c = correctName(name.value);
-      nameLabel.textContent = "項目名稱" + (c ? "（" + c + "）" : "");
+      nameLabelText.textContent = "項目名稱" + (c ? "（" + c + "）" : "");
       /* 打字中先不要合併同名：打到一半跟別項同名就合併，後面打的字會進到被換掉的那份而遺失。
          停頓約 0.9 秒後才合併，合併了就重畫並提示。 */
       sameNameHoldUntil = Date.now() + 900;
@@ -1487,7 +1491,8 @@
     moveDown.title = "把這個項目往下移"; moveDown.setAttribute("aria-label","項目往下移");
     moveDown.disabled = idx >= cat().items.length - 1;
     moveDown.addEventListener("click", function(){ moveItem(item, 1); });
-    top.appendChild(no); top.appendChild(name); top.appendChild(moveUp); top.appendChild(moveDown); top.appendChild(del);
+    nameLabel.appendChild(moveUp); nameLabel.appendChild(moveDown);
+    top.appendChild(no); top.appendChild(name); top.appendChild(del);
     card.appendChild(top);
 
     /* ---- 替代器材：被佔用時切換，紀錄分開 ---- */
