@@ -1614,6 +1614,7 @@
       .filter(function(r){ return recTotal(r) !== null; })
       .forEach(function(r){
         var name = (r.equipName || item.name || "").replace(/\s+/g," ").trim();
+        name = name.replace(/卷腹/g,"捲腹");
         var unit = r.unit || "kg";
         chartGroups[unit] = chartGroups[unit] || {};
         (chartGroups[unit][name] = chartGroups[unit][name] || []).push(recTotal(r, isAssisted(item, r)));
