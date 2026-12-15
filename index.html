@@ -1485,12 +1485,12 @@
     moveUp.type = "button"; moveUp.className = "icon-btn move-btn"; moveUp.textContent = "↑";
     moveUp.title = "把這個項目往上移"; moveUp.setAttribute("aria-label","項目往上移");
     moveUp.disabled = idx <= 0;
-    moveUp.addEventListener("click", function(){ moveItem(item, -1); });
+    moveUp.addEventListener("click", function(){ if(confirm("確定把「" + (item.name||"未命名") + "」往上移嗎？")) moveItem(item, -1); });
     var moveDown = document.createElement("button");
     moveDown.type = "button"; moveDown.className = "icon-btn move-btn"; moveDown.textContent = "↓";
     moveDown.title = "把這個項目往下移"; moveDown.setAttribute("aria-label","項目往下移");
     moveDown.disabled = idx >= cat().items.length - 1;
-    moveDown.addEventListener("click", function(){ moveItem(item, 1); });
+    moveDown.addEventListener("click", function(){ if(confirm("確定把「" + (item.name||"未命名") + "」往下移嗎？")) moveItem(item, 1); });
     nameLabel.appendChild(moveUp); nameLabel.appendChild(moveDown);
     top.appendChild(no); top.appendChild(name); top.appendChild(del);
     card.appendChild(top);
