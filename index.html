@@ -490,7 +490,7 @@
     return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""}] };
   }
   function newItem(){
-    return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false };
+    return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false, doneMarks:{} };
   }
 
   function normRecord(r){
@@ -552,7 +552,8 @@
       alts: [],
       curId: it.curId || uid(),
       curIsAlt: !!it.curIsAlt,
-      doneMark: !!it.doneMark
+      doneMark: !!it.doneMark,
+      doneMarks: (it.doneMarks && typeof it.doneMarks==="object") ? it.doneMarks : {}
     };
     var recs = Array.isArray(it.records) ? it.records : [];
     item.records = recs.map(normRecord);
@@ -641,13 +642,17 @@
   }
 
 
-  /* 項目名稱相同就數據相通：跨類別同名項目合併紀錄並共用同一份 */
+  /* 項目名稱相同就數據相通：跨類別同名項目合併紀錄並共用同一份。
+     但完成反黑是每個類別自己的，不跟著相通（doneMarks 依類別分開記）。 */
+  var sameNameHoldUntil = 0, sameNameHoldTimer = null;
   function syncSameNameItems(){
-    if(!state || !state.cats) return;
-    var byName = {};
+    if(!state || !state.cats) return false;
+    var byName = {}, mergedAny = false;
     DATA_IDS.forEach(function(cid){
       var items = state.cats[cid].items || [];
       items.forEach(function(it, idx){
+        if(!it.doneMarks || typeof it.doneMarks!=="object") it.doneMarks = {};
+        if(it.doneMark){ it.doneMarks[cid] = true; it.doneMark = false; }
         var key = String(it.name||"").trim().replace(/\s+/g," ");
         if(!key) return;
         if(!byName[key]){ byName[key] = it; return; }
@@ -667,9 +672,13 @@
         if(it.tipsMap) Object.keys(it.tipsMap).forEach(function(k){ if(!main.tipsMap[k]) main.tipsMap[k]=it.tipsMap[k]; });
         if(!main.tips && it.tips) main.tips = it.tips;
         if(!main.memo && it.memo) main.memo = it.memo;
+        if(!main.doneMarks || typeof main.doneMarks!=="object") main.doneMarks = {};
+        Object.keys(it.doneMarks||{}).forEach(function(k){ if(it.doneMarks[k]) main.doneMarks[k] = true; });
         items[idx] = main;
+        mergedAny = true;
       });
     });
+    return mergedAny;
   }
 
   var state;
@@ -693,10 +702,15 @@
   /* ---------- 媒體大容量儲存：照片/影片/錄音存 IndexedDB，localStorage 只留文字 ---------- */
   var idb = null, idbFailed = false, storedMediaIds = {};
   function eachMediaEntry(fn){
+    var seen = {};
     DATA_IDS.forEach(function(cid){
       (state.cats[cid].items||[]).forEach(function(it){
-        (it.media||[]).forEach(fn);
-        (it.audioNotes||[]).forEach(fn);
+        (it.media||[]).concat(it.audioNotes||[]).forEach(function(m){
+          var k = m && m.id ? String(m.id) : "";
+          if(k && seen[k]) return;
+          if(k) seen[k] = true;
+          fn(m);
+        });
       });
     });
   }
@@ -788,7 +802,7 @@
   }
   function saveNow(){
     clearTimeout(saveTimer);
-    syncSameNameItems();
+    if(Date.now() >= sameNameHoldUntil) syncSameNameItems();
     persistMedia(function(ok){ if(ok && idb) writeLocal(); });
     writeLocal();
   }
@@ -835,6 +849,7 @@
 
   function step(){ return FLOW[state.activeStep]; }
   function dataId(){ return step().dataId; }
+  function isDoneMark(item){ return !!(item.doneMarks && item.doneMarks[dataId()]); }
   function cat(){ return state.cats[dataId()]; }
   function doneCount(){ return state.completed.filter(function(x){ return x; }).length; }
   function findItem(itemId){
@@ -1157,7 +1172,7 @@
         if(!flushEditing()){ render(); return; }
         armConfirm(btn, "確認完成「" + step().label + "」？再按一次", function(){
           var finishedLabel = step().label;
-          cat().items.forEach(function(it){ it.doneMark = false; });
+          cat().items.forEach(function(it){ if(it.doneMarks) delete it.doneMarks[dataId()]; it.doneMark = false; });
           state.completed[state.activeStep] = true;
           state.activeStep = nextIdx;
           if(!Array.isArray(state.trainDays)) state.trainDays = [];
@@ -1338,7 +1353,7 @@
   }
   function buildCard(item, idx){
     var card = document.createElement("section");
-    card.className = "card" + (item.doneMark ? " item-done" : "");
+    card.className = "card" + (isDoneMark(item) ? " item-done" : "");
 
     var nameLabel = document.createElement("div");
     nameLabel.className = "name-label";
@@ -1355,7 +1370,22 @@
     name.placeholder = "項目名稱（例：臥推）";
     name.value = item.name;
     name.setAttribute("aria-label","項目名稱");
-    name.addEventListener("input", function(){ item.name = name.value; var c = correctName(name.value); nameLabel.textContent = "項目名稱" + (c ? "（" + c + "）" : ""); save(); });
+    name.addEventListener("input", function(){
+      item.name = name.value;
+      var c = correctName(name.value);
+      nameLabel.textContent = "項目名稱" + (c ? "（" + c + "）" : "");
+      /* 打字中先不要合併同名：打到一半跟別項同名就合併，後面打的字會進到被換掉的那份而遺失。
+         停頓約 0.9 秒後才合併，合併了就重畫並提示。 */
+      sameNameHoldUntil = Date.now() + 900;
+      clearTimeout(sameNameHoldTimer);
+      sameNameHoldTimer = setTimeout(function(){
+        sameNameHoldUntil = 0;
+        var merged = syncSameNameItems();
+        saveNow();
+        if(merged){ render(); showNotice("同名項目數據已相通，紀錄合併保留。"); }
+      }, 900);
+      save();
+    });
     var del = document.createElement("button");
     del.type = "button"; del.className = "icon-btn danger"; del.innerHTML = "🗑";
     del.title = "刪除這個項目"; del.dataset.armText = "確認刪除";
@@ -1509,11 +1539,14 @@
       addRec.addEventListener("click", function(){ openEditor(item, null); });
       var doneMarkBtn = document.createElement("button");
       doneMarkBtn.type = "button";
-      doneMarkBtn.className = "done-mark-btn" + (item.doneMark ? " on" : "");
-      doneMarkBtn.textContent = item.doneMark ? "✓ 已練完（取消）" : "✓ 完成確認";
+      doneMarkBtn.className = "done-mark-btn" + (isDoneMark(item) ? " on" : "");
+      doneMarkBtn.textContent = isDoneMark(item) ? "✓ 已練完（取消）" : "✓ 完成確認";
       doneMarkBtn.title = "練完這個項目就按下去，卡片會反黑；按最下方完成訓練後恢復";
       doneMarkBtn.addEventListener("click", function(){
-        item.doneMark = !item.doneMark;
+        if(!item.doneMarks || typeof item.doneMarks!=="object") item.doneMarks = {};
+        if(item.doneMarks[dataId()]) delete item.doneMarks[dataId()];
+        else item.doneMarks[dataId()] = true;
+        item.doneMark = false;
         saveNow(); render();
       });
       var sameBtn = document.createElement("button");
