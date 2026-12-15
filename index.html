@@ -640,11 +640,44 @@
     return out;
   }
 
+
+  /* 項目名稱相同就數據相通：跨類別同名項目合併紀錄並共用同一份 */
+  function syncSameNameItems(){
+    if(!state || !state.cats) return;
+    var byName = {};
+    DATA_IDS.forEach(function(cid){
+      var items = state.cats[cid].items || [];
+      items.forEach(function(it, idx){
+        var key = String(it.name||"").trim().replace(/\s+/g," ");
+        if(!key) return;
+        if(!byName[key]){ byName[key] = it; return; }
+        var main = byName[key];
+        if(main === it) return;
+        var recIds = {}; main.records.forEach(function(r){ recIds[r.id]=true; });
+        (it.records||[]).forEach(function(r){ if(!recIds[r.id]) main.records.push(r); });
+        var mediaIds = {}; main.media.forEach(function(m){ mediaIds[m.id]=true; });
+        (it.media||[]).forEach(function(m){ if(!mediaIds[m.id]) main.media.push(m); });
+        var audioIds = {}; main.audioNotes.forEach(function(a){ audioIds[a.id]=true; });
+        (it.audioNotes||[]).forEach(function(a){ if(!audioIds[a.id]) main.audioNotes.push(a); });
+        var altKeys = {}; main.alts.forEach(function(a){ altKeys[String(a.name||"").trim().replace(/\s+/g," ")]=true; });
+        (it.alts||[]).forEach(function(a){
+          var ak = String(a.name||"").trim().replace(/\s+/g," ");
+          if(ak && !altKeys[ak]) main.alts.push(a);
+        });
+        if(it.tipsMap) Object.keys(it.tipsMap).forEach(function(k){ if(!main.tipsMap[k]) main.tipsMap[k]=it.tipsMap[k]; });
+        if(!main.tips && it.tips) main.tips = it.tips;
+        if(!main.memo && it.memo) main.memo = it.memo;
+        items[idx] = main;
+      });
+    });
+  }
+
   var state;
   try{
     var raw = localStorage.getItem(KEY);
     state = raw ? normalize(JSON.parse(raw)) : blankState();
   }catch(e){ state = blankState(); }
+  syncSameNameItems();
 
   /* ---------- runtime-only UI state (never persisted) ---------- */
   var ui = {
@@ -755,6 +788,7 @@
   }
   function saveNow(){
     clearTimeout(saveTimer);
+    syncSameNameItems();
     persistMedia(function(ok){ if(ok && idb) writeLocal(); });
     writeLocal();
   }
@@ -2397,6 +2431,7 @@
       if(!parsed || !parsed.cats){ showNotice("這個檔案不是課表備份（缺少課表資料），匯入失敗。", true); return; }
       try{
         state = normalize(parsed);
+        syncSameNameItems();
         storedMediaIds = {};
         ui.editing = null;
         render();
