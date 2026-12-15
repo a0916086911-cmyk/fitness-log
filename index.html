@@ -659,6 +659,7 @@
         if(!it.doneMarks || typeof it.doneMarks!=="object") it.doneMarks = {};
         if(it.doneMark){ it.doneMarks[cid] = true; it.doneMark = false; }
         var key = String(it.name||"").trim().replace(/\s+/g," ");
+        if(key.indexOf("卷腹")>=0 || key.indexOf("捲腹")>=0) key = "器械捲腹";
         if(!key) return;
         if(!byName[key]){ byName[key] = it; return; }
         var main = byName[key];
