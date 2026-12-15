@@ -490,7 +490,7 @@
     return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""}] };
   }
   function newItem(){
-    return { id:uid(), name:"", tips:"", records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false, doneMarks:{} };
+    return { id:uid(), name:"", tips:"", tipsMap:{}, records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false, doneMarks:{} };
   }
 
   function normRecord(r){
@@ -669,6 +669,7 @@
           var ak = String(a.name||"").trim().replace(/\s+/g," ");
           if(ak && !altKeys[ak]) main.alts.push(a);
         });
+        if(!main.tipsMap || typeof main.tipsMap!=="object") main.tipsMap = {};
         if(it.tipsMap) Object.keys(it.tipsMap).forEach(function(k){ if(!main.tipsMap[k]) main.tipsMap[k]=it.tipsMap[k]; });
         if(!main.tips && it.tips) main.tips = it.tips;
         if(!main.memo && it.memo) main.memo = it.memo;
@@ -714,8 +715,25 @@
       });
     });
   }
-  function strippedState(){
+  /* 同名共用項目在 state 裡是同一份、但 JSON 序列化會在每個類別各複製一份，
+     照片影片跟著重複，備份檔變大、localStorage 也多佔空間。
+     複製時第二份起只留名稱/id/反黑的空殼，讀回來時 syncSameNameItems 會合併還原。 */
+  function dedupedStateCopy(){
     var copy = JSON.parse(JSON.stringify(state));
+    var seen = {};
+    DATA_IDS.forEach(function(cid){
+      (copy.cats[cid].items||[]).forEach(function(it, idx){
+        if(!it.id) return;
+        if(!seen[it.id]){ seen[it.id] = true; return; }
+        copy.cats[cid].items[idx] = { id:it.id, name:it.name, tips:"", tipsMap:{}, memo:"",
+          media:[], audioNotes:[], records:[], alts:[], curId:it.curId,
+          curIsAlt:!!it.curIsAlt, doneMark:false, doneMarks:it.doneMarks||{} };
+      });
+    });
+    return copy;
+  }
+  function strippedState(){
+    var copy = dedupedStateCopy();
     DATA_IDS.forEach(function(cid){
       (copy.cats[cid].items||[]).forEach(function(it){
         (it.media||[]).forEach(function(m){ if(storedMediaIds[m.id]) delete m.dataUrl; });
@@ -2434,7 +2452,7 @@
     flushEditing();
     var mediaMissing = 0;
     eachMediaEntry(function(m){ if(!m.dataUrl) mediaMissing++; });
-    var blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
+    var blob = new Blob([JSON.stringify(dedupedStateCopy(),null,2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "健身課表備份-" + today() + ".json";
