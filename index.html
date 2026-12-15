@@ -1246,7 +1246,7 @@
       var q=(document.getElementById("searchBox")||{}).value||"";
       var shown = 0;
       cat().items.forEach(function(item, idx){
-        if(q && item.name.indexOf(q)<0 && !(item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;})) return;
+        if(!matchesSearch(item)) return;
         shown++;
         listEl.appendChild(buildCard(item, idx));
       });
@@ -1421,12 +1421,26 @@
     for(var i=0;i<map.length;i++){ if(n.indexOf(map[i][0])>=0) return map[i][1]; }
     return "";
   }
+  function matchesSearch(item){
+    var q=(document.getElementById("searchBox")||{}).value||"";
+    if(!q) return true;
+    return item.name.indexOf(q)>=0 || (item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;});
+  }
+  function moveTargetIndex(item, dir){
+    var arr = cat().items;
+    var i = arr.indexOf(item);
+    if(i < 0) return -1;
+    for(var j=i+dir; j>=0 && j<arr.length; j+=dir){
+      if(matchesSearch(arr[j])) return j;
+    }
+    return -1;
+  }
   function moveItem(item, dir){
     if(!flushEditing()){ render(); return; }
     var arr = cat().items;
     var i = arr.indexOf(item);
-    var j = i + dir;
-    if(i < 0 || j < 0 || j >= arr.length) return;
+    var j = moveTargetIndex(item, dir);
+    if(i < 0 || j < 0) return;
     var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
     saveNow(); render();
   }
@@ -1484,12 +1498,12 @@
     var moveUp = document.createElement("button");
     moveUp.type = "button"; moveUp.className = "icon-btn move-btn"; moveUp.textContent = "↑";
     moveUp.title = "把這個項目往上移"; moveUp.setAttribute("aria-label","項目往上移");
-    moveUp.disabled = idx <= 0;
+    moveUp.disabled = moveTargetIndex(item, -1) < 0;
     moveUp.addEventListener("click", function(){ if(confirm("確定把「" + (item.name||"未命名") + "」往上移嗎？")) moveItem(item, -1); });
     var moveDown = document.createElement("button");
     moveDown.type = "button"; moveDown.className = "icon-btn move-btn"; moveDown.textContent = "↓";
     moveDown.title = "把這個項目往下移"; moveDown.setAttribute("aria-label","項目往下移");
-    moveDown.disabled = idx >= cat().items.length - 1;
+    moveDown.disabled = moveTargetIndex(item, 1) < 0;
     moveDown.addEventListener("click", function(){ if(confirm("確定把「" + (item.name||"未命名") + "」往下移嗎？")) moveItem(item, 1); });
     nameLabel.appendChild(moveUp); nameLabel.appendChild(moveDown);
     top.appendChild(no); top.appendChild(name); top.appendChild(del);
