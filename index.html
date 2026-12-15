@@ -337,7 +337,10 @@
   .rep-cell input{width:100%;box-sizing:border-box;padding:9px 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px;text-align:center}
   .rep-cell input:focus{outline:2px solid var(--accent);background:var(--surface)}
   .rep-del{position:absolute;top:14px;right:-4px;width:20px;height:20px;border:none;border-radius:50%;background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.18)}
-  .sr-foot{margin:8px 0 10px}
+  .sr-foot{margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .last-hint{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-bottom:10px;font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.6}
+  .move-btn{width:30px;font-size:16px;font-weight:900}
+  .move-btn:disabled{opacity:.3}
   .set-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;position:relative}
   .set-cap{font-size:14px;font-weight:900;color:var(--text);flex:none;min-width:44px}
   .set-w{width:58px;box-sizing:border-box;padding:9px 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:var(--text);font-size:15px;text-align:center}
@@ -1194,7 +1197,7 @@
       btn.type = "button"; btn.className = "btn done-btn"; btn.textContent = "✓ 完成訓練";
       btn.addEventListener("click", function(){
         if(!flushEditing()){ render(); return; }
-        armConfirm(btn, "確認完成「" + step().label + "」？再按一次", function(){
+        var doComplete = function(){
           var finishedLabel = step().label;
           cat().items.forEach(function(it){ if(it.doneMarks) delete it.doneMarks[dataId()]; it.doneMark = false; });
           state.completed[state.activeStep] = true;
@@ -1209,7 +1212,17 @@
           }else{
             showNotice("「" + finishedLabel + "」已完成，已跳到下一個類別「" + step().label + "」。");
           }
+        };
+        /* 完成前檢查：還有項目沒按完成確認就先列出來提醒，確認才完成 */
+        var unfinished = cat().items.filter(function(it){
+          return (it.name||"").trim() && !isDoneMark(it);
         });
+        if(unfinished.length){
+          var names = unfinished.map(function(it){ return "・" + it.name.trim(); }).join("\n");
+          if(confirm("「" + step().label + "」還有 " + unfinished.length + " 個項目沒按完成確認：\n" + names + "\n\n確定要直接完成訓練嗎？")) doComplete();
+        }else{
+          armConfirm(btn, "確認完成「" + step().label + "」？再按一次", doComplete);
+        }
       });
       bar.appendChild(txt); bar.appendChild(btn);
     }
@@ -1333,6 +1346,8 @@
       ["繩索二頭","纜繩繩索二頭彎舉"],
       ["牧師凳","牧師椅二頭彎舉機"],
       ["牧師椅","牧師椅二頭彎舉機"],
+      ["單手纜繩側平舉","單手纜繩側平舉"],
+      ["單手側平舉","單手纜繩側平舉"],
       ["側肩","單手纜繩側平舉"],
       ["側平舉","纜繩側平舉"],
       ["過頭三頭","纜繩過頭三頭伸展"],
@@ -1405,6 +1420,15 @@
     for(var i=0;i<map.length;i++){ if(n.indexOf(map[i][0])>=0) return map[i][1]; }
     return "";
   }
+  function moveItem(item, dir){
+    if(!flushEditing()){ render(); return; }
+    var arr = cat().items;
+    var i = arr.indexOf(item);
+    var j = i + dir;
+    if(i < 0 || j < 0 || j >= arr.length) return;
+    var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    saveNow(); render();
+  }
   function buildCard(item, idx){
     var card = document.createElement("section");
     card.className = "card" + (isDoneMark(item) ? " item-done" : "");
@@ -1453,7 +1477,17 @@
         showNotice("已刪除項目「" + (item.name || "未命名") + "」");
       });
     });
-    top.appendChild(no); top.appendChild(name); top.appendChild(del);
+    var moveUp = document.createElement("button");
+    moveUp.type = "button"; moveUp.className = "icon-btn move-btn"; moveUp.textContent = "↑";
+    moveUp.title = "把這個項目往上移"; moveUp.setAttribute("aria-label","項目往上移");
+    moveUp.disabled = idx <= 0;
+    moveUp.addEventListener("click", function(){ moveItem(item, -1); });
+    var moveDown = document.createElement("button");
+    moveDown.type = "button"; moveDown.className = "icon-btn move-btn"; moveDown.textContent = "↓";
+    moveDown.title = "把這個項目往下移"; moveDown.setAttribute("aria-label","項目往下移");
+    moveDown.disabled = idx >= cat().items.length - 1;
+    moveDown.addEventListener("click", function(){ moveItem(item, 1); });
+    top.appendChild(no); top.appendChild(name); top.appendChild(moveUp); top.appendChild(moveDown); top.appendChild(del);
     card.appendChild(top);
 
     /* ---- 替代器材：被佔用時切換，紀錄分開 ---- */
@@ -1630,7 +1664,7 @@
         name = name.replace(/卷腹/g,"捲腹");
         var unit = r.unit || "kg";
         chartGroups[unit] = chartGroups[unit] || {};
-        (chartGroups[unit][name] = chartGroups[unit][name] || []).push(recTotal(r, isAssisted(item, r)));
+        (chartGroups[unit][name] = chartGroups[unit][name] || []).push({ v: recTotal(r, isAssisted(item, r)), date: r.date || "" });
       });
     var chartColors = ["#e4571d","#1db954","#1f6feb","#e5484d","#a259e6","#f5b301"];
     Object.keys(chartGroups).forEach(function(unit){
@@ -1639,7 +1673,7 @@
       var totalPts = names.reduce(function(s,n){ return s + groups[n].length; }, 0);
       if(totalPts < 2) return;
       var allVals = [];
-      names.forEach(function(n){ allVals = allVals.concat(groups[n]); });
+      names.forEach(function(n){ allVals = allVals.concat(groups[n].map(function(pt){ return pt.v; })); });
       var mn = Math.min.apply(null, allVals), mx = Math.max.apply(null, allVals);
       var fullNames = [item.name].concat((item.alts||[]).map(function(a){return a.name;}));
       var lines = "", legend = "";
@@ -1648,23 +1682,39 @@
         var color = chartColors[gi % chartColors.length];
         var fullName = fullNames.filter(function(n){return (n||"").replace(/\s+/g," ").trim()===name;})[0] || name;
         legend += '<span style="color:'+color+';font-weight:900">━</span> ' + esc(fullName) + '　';
+        var xy = vals.map(function(pt,i){
+          var x = vals.length >= 2 ? 6 + i*(288/(vals.length-1)) : 150;
+          var y = mx===mn ? 40 : 64 - (pt.v-mn)/(mx-mn)*48;
+          return { x:x, y:y, v:pt.v, date:pt.date };
+        });
         if(vals.length >= 2){
-          var pts = vals.map(function(v,i){
-            var x = 6 + i*(288/(vals.length-1));
-            var y = mx===mn ? 30 : 52 - (v-mn)/(mx-mn)*44;
-            return x.toFixed(1)+","+y.toFixed(1);
-          }).join(" ");
+          var pts = xy.map(function(pt){ return pt.x.toFixed(1)+","+pt.y.toFixed(1); }).join(" ");
           lines += '<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linejoin="round"/>';
-        }else{
-          var y1 = mx===mn ? 30 : 52 - (vals[0]-mn)/(mx-mn)*44;
-          lines += '<circle cx="150" cy="'+y1.toFixed(1)+'" r="4" fill="'+color+'"/>';
         }
+        /* 標籤：點少全標，點多只標首、尾、最高，避免擠爆手機寬度 */
+        var labelIdx = {};
+        if(xy.length <= 5){ xy.forEach(function(_,i){ labelIdx[i]=true; }); }
+        else{
+          labelIdx[0]=true; labelIdx[xy.length-1]=true;
+          var maxI = 0;
+          xy.forEach(function(pt,i){ if(pt.v > xy[maxI].v) maxI = i; });
+          labelIdx[maxI]=true;
+        }
+        xy.forEach(function(pt,i){
+          if(!labelIdx[i]) return;
+          var lx = Math.max(24, Math.min(276, pt.x));
+          var ly = Math.max(10, pt.y - 6);
+          var dTxt = pt.date ? pt.date.slice(5).replace("-","/") : "";
+          lines += '<circle cx="'+pt.x.toFixed(1)+'" cy="'+pt.y.toFixed(1)+'" r="3" fill="'+color+'"/>'
+            + '<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" font-size="9" font-weight="700" fill="'+color+'" text-anchor="middle">'
+            + esc((dTxt ? dTxt + "・" : "") + pt.v) + '</text>';
+        });
       });
       var chart = document.createElement("div");
       chart.style.cssText = "margin-top:10px";
       var anyAssisted = names.some(function(n){ return n.indexOf("雙槓撐體")>=0 || n.indexOf("輔助")>=0; });
       chart.innerHTML = '<div style="font-size:13px;opacity:.85;font-weight:700">進步曲線（最佳那組・' + (unit==="lb"?"磅":"公斤") + (anyAssisted ? '・輔助越少越進步' : '') + '）<br>' + legend + '</div>'
-        + '<svg viewBox="0 0 300 60" style="width:100%;height:60px">' + lines + '</svg>';
+        + '<svg viewBox="0 0 300 76" style="width:100%;height:76px">' + lines + '</svg>';
       card.appendChild(chart);
     });
     var mediaRow = document.createElement("div");
@@ -1799,6 +1849,38 @@
     title.className = "ed-title";
     title.textContent = ed.recId ? "編輯這筆紀錄" : "新增紀錄";
     box.appendChild(title);
+
+    if(!ed.recId){
+      var normNm = function(s){ return (s||"").replace(/\s+/g," ").trim(); };
+      var curNm = normNm(item.name);
+      var prevRec = null;
+      var sortedPrev = sortedRecords(item);
+      for(var ppi=0; ppi<sortedPrev.length; ppi++){
+        var prr = sortedPrev[ppi].rec;
+        var ownerNm = normNm(prr.equipName) || normNm(prr.note);
+        if(curNm && ownerNm === curNm){ prevRec = prr; break; }
+        if(!item.curIsAlt && !ownerNm){ prevRec = prr; break; }
+      }
+      if(!prevRec && !item.curIsAlt && sortedPrev.length) prevRec = sortedPrev[0].rec;
+      if(prevRec){
+        var pUnit = prevRec.unit==="lb" ? "磅" : "公斤";
+        var pSets = (prevRec.setsList||[]).map(function(s){
+          var ws = (s.weights||[]).filter(function(w){ return String(w).trim()!==""; });
+          if(!ws.length && !String(s.reps||"").trim()) return "";
+          return ws.join("+") + (ws.length ? " " + pUnit : "") + (String(s.reps||"").trim() ? " × " + s.reps + " 下" : "");
+        }).filter(function(x){ return x; });
+        if(!pSets.length){
+          var pws = (prevRec.weights||[]).filter(function(w){ return String(w).trim()!==""; });
+          if(pws.length) pSets = [pws.join("+") + " " + pUnit];
+        }
+        if(pSets.length){
+          var hint = document.createElement("div");
+          hint.className = "last-hint";
+          hint.textContent = "上次" + (prevRec.date ? "（" + prevRec.date + "）" : "") + "：" + pSets.join("・");
+          box.appendChild(hint);
+        }
+      }
+    }
 
     var row = document.createElement("div");
     row.className = "record-row";
@@ -1942,7 +2024,7 @@
       doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
       doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
       doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
-      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(90); });
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(); });
       setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
@@ -1965,6 +2047,19 @@
       ed.dirty = true; render();
     });
     setsFoot.appendChild(addSetBtn);
+    var restLab = document.createElement("span");
+    restLab.className = "seg-label"; restLab.textContent = "休息計時";
+    setsFoot.appendChild(restLab);
+    var restSeg = document.createElement("span"); restSeg.className = "seg";
+    [60,90,120].forEach(function(sec){
+      var rb = document.createElement("button");
+      rb.type = "button"; rb.textContent = sec + "秒";
+      if(getRestSeconds()===sec) rb.className = "on";
+      rb.setAttribute("aria-label", "休息計時 " + sec + " 秒");
+      rb.addEventListener("click", function(){ setRestSeconds(sec); render(); });
+      restSeg.appendChild(rb);
+    });
+    setsFoot.appendChild(restSeg);
     setsWrap.appendChild(setsFoot);
     box.appendChild(setsWrap);
 
@@ -2436,7 +2531,15 @@
   });
 
   var restTimer = null;
+  function getRestSeconds(){
+    var v = parseInt(localStorage.getItem("fitness-rest-seconds"), 10);
+    return [60,90,120].indexOf(v) >= 0 ? v : 90;
+  }
+  function setRestSeconds(sec){
+    try{ localStorage.setItem("fitness-rest-seconds", String(sec)); }catch(e){}
+  }
   function startRestTimer(sec){
+    if(!sec) sec = getRestSeconds();
     var bar = document.getElementById("restBar");
     if(!bar){
       bar = document.createElement("div"); bar.id = "restBar";
@@ -2492,7 +2595,8 @@
     var blob = new Blob([JSON.stringify(dedupedStateCopy(),null,2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "健身課表備份-" + today() + ".json";
+    var nowD = new Date();
+    a.download = "健身課表備份-" + today() + "-" + pad2(nowD.getHours()) + pad2(nowD.getMinutes()) + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     if(!mediaMissing){
       localStorage.setItem("fitness-last-export", String(Date.now()));
@@ -2540,6 +2644,7 @@
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
     navigator.serviceWorker.register("./sw.js", { scope: "./" })
+      .then(function (reg) { if (reg && reg.update) reg.update(); })
       .catch(function () { return navigator.serviceWorker.register("./sw.js", { scope: "./" }); })
       .catch(function () { /* 無法註冊時照常使用，不影響任何紀錄 */ });
   });
