@@ -2553,6 +2553,20 @@
   });
 
   var restTimer = null;
+  var restAudioCtx = null;
+  var restTimerSeq = 0;
+  function getRestAudioCtx(){
+    try{
+      if(restAudioCtx && restAudioCtx.state === "closed") restAudioCtx = null;
+      if(!restAudioCtx){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if(!AC) return null;
+        restAudioCtx = new AC();
+      }
+      if(restAudioCtx.state !== "running" && restAudioCtx.resume){ var p = restAudioCtx.resume(); if(p && p.catch) p.catch(function(){}); }
+      return restAudioCtx;
+    }catch(e){ return null; }
+  }
   function getRestSeconds(){
     var v = parseInt(localStorage.getItem("fitness-rest-seconds"), 10);
     return [60,90,120].indexOf(v) >= 0 ? v : 90;
@@ -2562,22 +2576,19 @@
   }
   function startRestTimer(sec){
     if(!sec) sec = getRestSeconds();
+    var mySeq = ++restTimerSeq;
     var bar = document.getElementById("restBar");
     if(!bar){
       bar = document.createElement("div"); bar.id = "restBar";
       bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:18px;z-index:9998;background:#e4571d;color:#fff;border-radius:16px;padding:14px 18px;font-size:19px;font-weight:900;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)";
-      bar.addEventListener("click", function(){ clearInterval(restTimer); bar.remove(); });
+      bar.addEventListener("click", function(){ restTimerSeq++; clearInterval(restTimer); bar.remove(); });
       document.body.appendChild(bar);
     }
     var endAt = Date.now() + sec*1000;
-    var audioCtx = null;
-    try{
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if(AC){ audioCtx = new AC(); if(audioCtx.resume) audioCtx.resume(); }
-    }catch(e){}
+    var audioCtx = getRestAudioCtx();
     function beep(){
+      audioCtx = getRestAudioCtx();
       if(!audioCtx) return;
-      try{ if(audioCtx.resume) audioCtx.resume(); }catch(e){}
       [0,0.9].forEach(function(off){
         try{
           var t0 = audioCtx.currentTime + off;
@@ -2592,13 +2603,14 @@
       });
     }
     function tick(){
+      if(mySeq !== restTimerSeq) return;
       var left = Math.ceil((endAt - Date.now())/1000);
       if(left <= 0){
         clearInterval(restTimer);
         bar.textContent = "⏰ 休息結束，下一組！";
         if(navigator.vibrate) navigator.vibrate([200,100,200]);
         beep();
-        setTimeout(function(){ bar.remove(); }, 4000);
+        setTimeout(function(){ if(mySeq === restTimerSeq) bar.remove(); }, 4000);
         return;
       }
       bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
