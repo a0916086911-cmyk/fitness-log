@@ -171,6 +171,11 @@
   .card.item-done .add-rec-row > *:not(.done-mark-btn){display:none !important}
   .card.item-done .name-label,.card.item-done .name-input{color:#fff !important}
   .card.item-done .icon-btn{display:none !important}
+  .card.item-done .pro-name-select{display:none !important}
+  .progress .week-summary{flex-basis:100%;color:var(--muted);font-weight:600;font-size:13px}
+  .convert-hint{font-size:13px;font-weight:700;color:var(--muted);margin:2px 0 8px}
+  @keyframes restFlash{0%,100%{background:#e4571d;color:#fff}50%{background:#ffd60a;color:#000}}
+  .rest-bar-flash{animation:restFlash .5s ease-in-out infinite}
   .add-rec-row{display:flex;gap:8px;align-items:stretch}
   .add-rec-row .add-rec-btn{flex:1}
   .done-mark-btn{flex:none;border:1.5px solid var(--done);background:transparent;color:var(--done);border-radius:12px;padding:0 16px;font-size:15px;font-weight:900;cursor:pointer}
@@ -421,6 +426,7 @@
     </div>
     <div class="top-actions">
       <button class="btn" id="exportBtn" type="button">⬇ 匯出備份</button>
+      <button class="btn" id="exportCsvBtn" type="button">📊 匯出表格</button>
       <button class="btn" id="importBtn" type="button">⬆ 匯入備份</button>
       <input type="file" id="importFile" accept="application/json,.json">
     </div>
@@ -1166,6 +1172,30 @@
     return n;
   }
 
+  function currentWeekRange(now){
+    var d = now ? new Date(now) : new Date();
+    d.setHours(0,0,0,0);
+    var day = (d.getDay() + 6) % 7; /* 週一為一週開始 */
+    var mon = new Date(d); mon.setDate(d.getDate() - day);
+    var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    return { mon: mon, sun: sun, monStr: fmtDate(mon), sunStr: fmtDate(sun) };
+  }
+  function weekTrainCount(trainDays, now){
+    var r = currentWeekRange(now), seen = {}, n = 0;
+    (trainDays || []).forEach(function(ds){
+      if(typeof ds === "string" && ds >= r.monStr && ds <= r.sunStr && !seen[ds]){ seen[ds] = true; n++; }
+    });
+    return n;
+  }
+  function weekSummaryText(now){
+    var r = currentWeekRange(now);
+    var n = weekTrainCount(state.trainDays, now);
+    var range = (r.mon.getMonth()+1) + "/" + r.mon.getDate() + "–" + (r.sun.getMonth()+1) + "/" + r.sun.getDate();
+    var left = FLOW.filter(function(f, idx){ return !state.completed[idx]; })
+                   .map(function(f){ return f.label; });
+    return "本週（" + range + "）已練 " + n + " 天・" +
+      (left.length ? "還沒完成：" + left.join("、") : "本週類別全部完成 ✓");
+  }
   function renderProgress(){
     progressEl.innerHTML = "";
     var left = document.createElement("span");
@@ -1175,6 +1205,10 @@
     right.className = "flow";
     right.textContent = "胸A → 背 → 腿A → 胸B → 背 → 腿B → 回到胸A 循環";
     progressEl.appendChild(left); progressEl.appendChild(right);
+    var week = document.createElement("span");
+    week.className = "week-summary";
+    week.textContent = weekSummaryText();
+    progressEl.appendChild(week);
   }
 
   function renderCompleteBar(){
@@ -1340,6 +1374,63 @@
   }
 
   var PRO_NAME_GROUPS = [["胸", ["槓鈴臥推", "啞鈴臥推", "上斜槓鈴臥推", "史密斯臥推", "槓片胸推機", "槓片水平胸推機", "槓片上斜胸推機", "器械上胸推", "蝴蝶機夾胸", "蝴蝶機", "跪姿雙手纜繩夾胸", "雙槓撐體"]], ["背", ["引體向上", "滑輪下拉", "寬握滑輪下拉", "纜繩直臂下拉", "坐姿划船", "槓片式坐姿划船", "坐姿窄握纜繩划船", "坐姿寬握纜繩划船", "槓鈴划船", "啞鈴划船", "硬舉", "反向飛鳥", "Cable纜繩面拉"]], ["腿", ["深蹲", "史密斯深蹲", "保加利亞分腿蹲", "弓步蹲", "羅馬尼亞硬舉", "45度斜板腿推機", "哈克深蹲機", "腿推機", "坐姿腿伸展機", "坐姿腿後勾", "腿後勾", "腿彎舉", "髖外展機、內收機", "髖內收機", "髖外展機", "槓片式臀推機", "站姿提踵機", "坐姿提踵機"]], ["肩", ["槓片肩推機", "槓鈴肩推", "啞鈴肩推", "單手纜繩側平舉", "纜繩側平舉", "啞鈴側平舉", "啞鈴前平舉", "纜繩直立提拉"]], ["手臂", ["槓鈴二頭彎舉", "啞鈴二頭彎舉", "錘式彎舉", "纜繩繩索二頭彎舉", "牧師椅二頭彎舉機", "纜繩三頭下壓", "纜繩過頭三頭伸展", "窄握臥推"]], ["腹", ["坐姿捲腹機", "懸吊抬腿", "仰臥起坐", "棒式", "俄羅斯轉體"]], ["其他", ["跑步機", "飛輪", "橢圓機", "划船機"]]];
+  /* 自訂專業名稱與常用次數只存這支手機的 localStorage（fitness-custom-pro-names /
+     fitness-pro-name-counts），不包進匯出備份；換手機後自訂清單要重新加，
+     但已選好的專業名稱本身存在項目資料裡，會跟著備份走。 */
+  var CUSTOM_PRO_KEY = "fitness-custom-pro-names";
+  var PRO_COUNT_KEY = "fitness-pro-name-counts";
+  var CUSTOM_PRO_VALUE = "__custom_pro_name__";
+  function loadCustomProNames(){
+    try{
+      var arr = JSON.parse(localStorage.getItem(CUSTOM_PRO_KEY) || "[]");
+      if(!Array.isArray(arr)) return [];
+      var seen = {}, out = [];
+      arr.forEach(function(n){
+        if(typeof n !== "string") return;
+        n = n.trim();
+        if(n && !seen[n]){ seen[n] = true; out.push(n); }
+      });
+      return out;
+    }catch(e){ return []; }
+  }
+  function isBuiltInProName(name){
+    return PRO_NAME_GROUPS.some(function(g){ return g[1].indexOf(name) >= 0; });
+  }
+  function addCustomProName(name){
+    name = (name || "").trim();
+    if(!name) return "";
+    if(isBuiltInProName(name)) return name;
+    var list = loadCustomProNames();
+    if(list.indexOf(name) < 0){
+      list.push(name);
+      try{ localStorage.setItem(CUSTOM_PRO_KEY, JSON.stringify(list)); }catch(e){}
+    }
+    return name;
+  }
+  function loadProCounts(){
+    try{
+      var o = JSON.parse(localStorage.getItem(PRO_COUNT_KEY) || "{}");
+      if(!o || typeof o !== "object" || Array.isArray(o)) return {};
+      var out = {};
+      Object.keys(o).forEach(function(k){
+        var v = Number(o[k]);
+        if(k && isFinite(v) && v > 0) out[k] = Math.floor(v);
+      });
+      return out;
+    }catch(e){ return {}; }
+  }
+  function bumpProCount(name){
+    if(!name) return;
+    var counts = loadProCounts();
+    counts[name] = (counts[name] || 0) + 1;
+    try{ localStorage.setItem(PRO_COUNT_KEY, JSON.stringify(counts)); }catch(e){}
+  }
+  function topProNames(limit){
+    var counts = loadProCounts();
+    return Object.keys(counts)
+      .sort(function(a, b){ return counts[b] - counts[a] || a.localeCompare(b, "zh-Hant"); })
+      .slice(0, limit || 5);
+  }
   function correctName(name){
     var n = (name||"").replace(/\s+/g," ").trim();
     if(!n) return "";
@@ -1473,15 +1564,22 @@
     emptyOpt.value = ""; emptyOpt.textContent = "（未選專業名稱）";
     proSelect.appendChild(emptyOpt);
     var proKnown = {};
-    PRO_NAME_GROUPS.forEach(function(g){
-      var og = document.createElement("optgroup"); og.label = g[0];
-      g[1].forEach(function(nm){
+    function addProGroup(label, names){
+      if(!names.length) return;
+      var og = document.createElement("optgroup"); og.label = label;
+      names.forEach(function(nm){
         proKnown[nm] = true;
         var o = document.createElement("option"); o.value = nm; o.textContent = nm;
         og.appendChild(o);
       });
       proSelect.appendChild(og);
-    });
+    }
+    addProGroup("常用", topProNames(5));
+    addProGroup("自訂", loadCustomProNames());
+    PRO_NAME_GROUPS.forEach(function(g){ addProGroup(g[0], g[1]); });
+    var customOpt = document.createElement("option");
+    customOpt.value = CUSTOM_PRO_VALUE; customOpt.textContent = "＋ 自訂專業名稱…";
+    proSelect.appendChild(customOpt);
     var curPro = item.proNameMap[proKey] || "";
     if(curPro && !proKnown[curPro]){
       var oldOpt = document.createElement("option");
@@ -1490,8 +1588,19 @@
     }
     proSelect.value = curPro;
     proSelect.addEventListener("change", function(){
-      if(proSelect.value) item.proNameMap[proKey] = proSelect.value;
+      if(proSelect.value === CUSTOM_PRO_VALUE){
+        var typed = prompt("輸入自訂專業名稱", "");
+        var nm = addCustomProName(typed || "");
+        if(!nm){ proSelect.value = curPro; return; }
+        item.proNameMap[proKey] = nm;
+        bumpProCount(nm);
+        saveNow(); render();
+        showNotice("專業名稱已選「" + nm + "」，之後在選單「自訂」分組選得到。");
+        return;
+      }
+      if(proSelect.value){ item.proNameMap[proKey] = proSelect.value; bumpProCount(proSelect.value); }
       else item.proNameMap[proKey] = "";
+      curPro = proSelect.value;
       saveNow();
     });
     nameLabel.appendChild(proSelect);
@@ -1898,6 +2007,18 @@
     return box;
   }
 
+  function weightConvertText(firstWeights, unit){
+    var parts = (firstWeights || []).map(function(w){ return String(w == null ? "" : w).trim(); })
+      .filter(function(w){ return w !== "" && isFinite(Number(w)); });
+    if(!parts.length) return "";
+    var total = parts.reduce(function(s, w){ return s + Number(w); }, 0);
+    if(!(total > 0)) return "";
+    var from = unit === "lb" ? "磅" : "公斤";
+    var to = unit === "lb" ? "公斤" : "磅";
+    var conv = unit === "lb" ? total / 2.20462 : total * 2.20462;
+    var convTxt = String(Math.round(conv * 10) / 10);
+    return "第1組 " + parts.join("+") + " " + from + " ≈ " + convTxt + " " + to;
+  }
   function buildEditor(item){
     var ed = ui.editing;
     var d = ed.draft;
@@ -2026,6 +2147,15 @@
     var setsLab = document.createElement("label");
     setsLab.textContent = "每組" + noun + "與下數（每組重量可不同）";
     setsWrap.appendChild(setsLab);
+    var convertHint = document.createElement("div");
+    convertHint.className = "convert-hint";
+    function syncConvertHint(){
+      var first = (d.setsList && d.setsList[0]) ? d.setsList[0].weights : [];
+      convertHint.textContent = weightConvertText(first, d.unit);
+      convertHint.style.display = convertHint.textContent ? "" : "none";
+    }
+    syncConvertHint();
+    setsWrap.appendChild(convertHint);
     d.setsList.forEach(function(setObj, si){
       var setRow = document.createElement("div");
       setRow.className = "set-row" + (setObj.done ? " set-done" : "");
@@ -2039,7 +2169,7 @@
         inp.value = w;
         inp.setAttribute("aria-label", "第" + (si+1) + "組" + noun + " " + (wi+1) + "（" + unitTxt + "）");
         inp.addEventListener("input", function(){
-          setObj.weights[wi] = inp.value; ed.dirty = true;
+          setObj.weights[wi] = inp.value; ed.dirty = true; syncConvertHint();
         });
         /* 打完離開欄位才帶入後面還沒填的組，避免打到一半先跑出數字 */
         inp.addEventListener("change", function(){
@@ -2618,9 +2748,10 @@
     if(!bar){
       bar = document.createElement("div"); bar.id = "restBar";
       bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:18px;z-index:9998;background:#e4571d;color:#fff;border-radius:16px;padding:14px 18px;font-size:19px;font-weight:900;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)";
-      bar.addEventListener("click", function(){ restTimerSeq++; clearInterval(restTimer); bar.remove(); });
+      bar.addEventListener("click", function(){ restTimerSeq++; clearInterval(restTimer); bar.classList.remove("rest-bar-flash"); bar.remove(); });
       document.body.appendChild(bar);
     }
+    bar.classList.remove("rest-bar-flash");
     var endAt = Date.now() + sec*1000;
     var audioCtx = getRestAudioCtx();
     function beep(){
@@ -2644,10 +2775,11 @@
       var left = Math.ceil((endAt - Date.now())/1000);
       if(left <= 0){
         clearInterval(restTimer);
-        bar.textContent = "⏰ 休息結束，下一組！";
+        bar.textContent = "⏰ 休息結束，下一組！（點一下關閉）";
+        bar.classList.add("rest-bar-flash");
         if(navigator.vibrate) navigator.vibrate([200,100,200]);
         beep();
-        setTimeout(function(){ if(mySeq === restTimerSeq) bar.remove(); }, 4000);
+        setTimeout(function(){ if(mySeq === restTimerSeq){ bar.classList.remove("rest-bar-flash"); bar.remove(); } }, 4000);
         return;
       }
       bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
@@ -2664,6 +2796,61 @@
       banner.innerHTML = '<div style="border:1.5px solid #e5484d;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-weight:800">⚠ 超過兩週沒匯出備份了，建議按上方「匯出備份」存一份到檔案。</div>';
     }
   })();
+  function csvCell(v){
+    var s = String(v == null ? "" : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function buildCsvText(){
+    var catLabels = { chestA:"胸A", back:"背", legA:"腿A", chestB:"胸B", legB:"腿B" };
+    var rows = [["類別","項目名稱","專業名稱","日期","器材備註","第幾組","重量","單位","下數","備忘錄"]];
+    var seenRec = {};
+    DATA_IDS.forEach(function(cid){
+      ((state.cats[cid] || {}).items || []).forEach(function(item){
+        /* 同名共用項目在多個類別是同一份紀錄，只匯出一次，避免表格重複計算 */
+        var proByEquip = {};
+        (item.alts || []).forEach(function(a){
+          if(a && a.name && item.proNameMap && item.proNameMap[a.curId]) proByEquip[a.name.trim()] = item.proNameMap[a.curId];
+        });
+        if(item.name && item.proNameMap && item.proNameMap[item.curId]) proByEquip[item.name.trim()] = item.proNameMap[item.curId];
+        var proVals = Object.keys(item.proNameMap || {}).map(function(k){ return item.proNameMap[k]; }).filter(function(v){ return v; });
+        (item.records || []).forEach(function(rec){
+          if(rec.id && seenRec[rec.id]) return;
+          if(rec.id) seenRec[rec.id] = true;
+          var equip = (rec.equipName || "").trim();
+          var pro = proByEquip[equip] || (proVals.length === 1 ? proVals[0] : "");
+          var note = (rec.note || "").trim();
+          var equipNote = equip && note && note !== equip ? equip + "（" + note + "）" : (equip || note);
+          var sets = (rec.setsList && rec.setsList.length) ? rec.setsList
+            : [{ weights: rec.weights || [], reps: rec.reps || "" }];
+          var wrote = false;
+          sets.forEach(function(s, si){
+            var ws = (s.weights || []).map(function(w){ return String(w == null ? "" : w).trim(); })
+              .filter(function(w){ return w !== ""; });
+            var reps = String(s.reps == null ? "" : s.reps).trim();
+            if(!ws.length && !reps) return;
+            wrote = true;
+            rows.push([catLabels[cid] || cid, item.name || "", pro, rec.date || "", equipNote,
+              si + 1, ws.join("+"), rec.unit === "lb" ? "磅" : "公斤", reps, rec.memo || ""]);
+          });
+          if(!wrote){
+            rows.push([catLabels[cid] || cid, item.name || "", pro, rec.date || "", equipNote,
+              1, "", rec.unit === "lb" ? "磅" : "公斤", "", rec.memo || ""]);
+          }
+        });
+      });
+    });
+    return "\uFEFF" + rows.map(function(r){ return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
+  }
+  document.getElementById("exportCsvBtn").addEventListener("click", function(){
+    if(!flushEditing()){ render(); return; }
+    var blob = new Blob([buildCsvText()], {type:"text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "健身課表紀錄-" + today() + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    showNotice("表格已下載，用 Excel 或試算表開啟就能看。");
+  });
   document.getElementById("exportBtn").addEventListener("click", function(){
     flushEditing();
     var mediaMissing = 0;
