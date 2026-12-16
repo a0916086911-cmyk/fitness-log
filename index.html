@@ -177,6 +177,7 @@
   .done-mark-btn.on{background:var(--done);color:#fff}
   .name-label{font-size:13px;font-weight:900;color:var(--blue-ink);margin:0 0 6px 38px;display:flex;align-items:center;gap:8px}
   .name-label-text{flex:none}
+  .pro-name-select{flex:1 1 auto;min-width:0;max-width:220px;font-size:14px;font-weight:800;color:var(--blue-ink);background:var(--surface,#222);border:1.5px solid var(--line,#444);border-radius:10px;padding:6px 8px}
   .card-top{display:flex;gap:8px;align-items:center}
   .card-top .no{
     font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--accent);
@@ -499,7 +500,7 @@
     return { id:uid(), date:today(), note:"", equipment:"plate", unit:"kg", weights:["","","",""], memo:"", sets:"", reps:"", feel:"", repsList:["","","",""], setsList:[{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""},{weights:["",""],reps:""}] };
   }
   function newItem(){
-    return { id:uid(), name:"", tips:"", tipsMap:{}, records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false, doneMarks:{} };
+    return { id:uid(), name:"", tips:"", tipsMap:{}, records:[], memo:"", media:[], audioNotes:[], alts:[], curId:uid(), curIsAlt:false, doneMark:false, doneMarks:{}, proNameMap:{} };
   }
 
   function normRecord(r){
@@ -562,7 +563,8 @@
       curId: it.curId || uid(),
       curIsAlt: !!it.curIsAlt,
       doneMark: !!it.doneMark,
-      doneMarks: (it.doneMarks && typeof it.doneMarks==="object") ? it.doneMarks : {}
+      doneMarks: (it.doneMarks && typeof it.doneMarks==="object") ? it.doneMarks : {},
+      proNameMap: (function(){ var out={}; if(it.proNameMap && typeof it.proNameMap==="object"){ Object.keys(it.proNameMap).forEach(function(k){ if(typeof it.proNameMap[k]==="string" && it.proNameMap[k]) out[k]=it.proNameMap[k]; }); } return out; })()
     };
     var recs = Array.isArray(it.records) ? it.records : [];
     item.records = recs.map(normRecord);
@@ -683,6 +685,8 @@
         if(it.tipsMap) Object.keys(it.tipsMap).forEach(function(k){ if(!main.tipsMap[k]) main.tipsMap[k]=it.tipsMap[k]; });
         if(!main.tips && it.tips) main.tips = it.tips;
         if(!main.memo && it.memo) main.memo = it.memo;
+        if(!main.proNameMap || typeof main.proNameMap!=="object") main.proNameMap = {};
+        if(it.proNameMap) Object.keys(it.proNameMap).forEach(function(k){ if(!main.proNameMap[k]) main.proNameMap[k]=it.proNameMap[k]; });
         if(!main.doneMarks || typeof main.doneMarks!=="object") main.doneMarks = {};
         Object.keys(it.doneMarks||{}).forEach(function(k){ if(it.doneMarks[k]) main.doneMarks[k] = true; });
         items[idx] = main;
@@ -737,7 +741,7 @@
         if(!seen[it.id]){ seen[it.id] = true; return; }
         copy.cats[cid].items[idx] = { id:it.id, name:it.name, tips:"", tipsMap:{}, memo:"",
           media:[], audioNotes:[], records:[], alts:[], curId:it.curId,
-          curIsAlt:!!it.curIsAlt, doneMark:false, doneMarks:it.doneMarks||{} };
+          curIsAlt:!!it.curIsAlt, doneMark:false, doneMarks:it.doneMarks||{}, proNameMap:it.proNameMap||{} };
       });
     });
     return copy;
@@ -1335,6 +1339,7 @@
     return (mon.getMonth()+1) + "/" + mon.getDate() + "–" + (sun.getMonth()+1) + "/" + sun.getDate() + " 那週";
   }
 
+  var PRO_NAME_GROUPS = [["胸", ["槓鈴臥推", "啞鈴臥推", "上斜槓鈴臥推", "史密斯臥推", "槓片胸推機", "槓片水平胸推機", "槓片上斜胸推機", "器械上胸推", "蝴蝶機夾胸", "蝴蝶機", "跪姿雙手纜繩夾胸", "雙槓撐體"]], ["背", ["引體向上", "滑輪下拉", "寬握滑輪下拉", "纜繩直臂下拉", "坐姿划船", "槓片式坐姿划船", "坐姿窄握纜繩划船", "坐姿寬握纜繩划船", "槓鈴划船", "啞鈴划船", "硬舉", "反向飛鳥", "Cable纜繩面拉"]], ["腿", ["深蹲", "史密斯深蹲", "保加利亞分腿蹲", "弓步蹲", "羅馬尼亞硬舉", "45度斜板腿推機", "哈克深蹲機", "腿推機", "坐姿腿伸展機", "坐姿腿後勾", "腿後勾", "腿彎舉", "髖外展機、內收機", "髖內收機", "髖外展機", "槓片式臀推機", "站姿提踵機", "坐姿提踵機"]], ["肩", ["槓片肩推機", "槓鈴肩推", "啞鈴肩推", "單手纜繩側平舉", "纜繩側平舉", "啞鈴側平舉", "啞鈴前平舉", "纜繩直立提拉"]], ["手臂", ["槓鈴二頭彎舉", "啞鈴二頭彎舉", "錘式彎舉", "纜繩繩索二頭彎舉", "牧師椅二頭彎舉機", "纜繩三頭下壓", "纜繩過頭三頭伸展", "窄握臥推"]], ["腹", ["坐姿捲腹機", "懸吊抬腿", "仰臥起坐", "棒式", "俄羅斯轉體"]], ["其他", ["跑步機", "飛輪", "橢圓機", "划船機"]]];
   function correctName(name){
     var n = (name||"").replace(/\s+/g," ").trim();
     if(!n) return "";
@@ -1453,15 +1458,43 @@
     nameLabel.className = "name-label";
     var nameLabelText = document.createElement("span");
     nameLabelText.className = "name-label-text";
+    nameLabelText.textContent = "項目名稱";
+    nameLabel.appendChild(nameLabelText);
     item.proNameMap = item.proNameMap || {};
     var proKey = item.curId || "main";
     if(!item.proNameMap[proKey]){
       var autoPro = correctName(item.name);
       if(autoPro) item.proNameMap[proKey] = autoPro;
     }
-    var correct = item.proNameMap[proKey] || "";
-    nameLabelText.textContent = "項目名稱" + (correct ? "（" + correct + "）" : "");
-    nameLabel.appendChild(nameLabelText);
+    var proSelect = document.createElement("select");
+    proSelect.className = "pro-name-select";
+    proSelect.setAttribute("aria-label","專業名稱");
+    var emptyOpt = document.createElement("option");
+    emptyOpt.value = ""; emptyOpt.textContent = "（未選專業名稱）";
+    proSelect.appendChild(emptyOpt);
+    var proKnown = {};
+    PRO_NAME_GROUPS.forEach(function(g){
+      var og = document.createElement("optgroup"); og.label = g[0];
+      g[1].forEach(function(nm){
+        proKnown[nm] = true;
+        var o = document.createElement("option"); o.value = nm; o.textContent = nm;
+        og.appendChild(o);
+      });
+      proSelect.appendChild(og);
+    });
+    var curPro = item.proNameMap[proKey] || "";
+    if(curPro && !proKnown[curPro]){
+      var oldOpt = document.createElement("option");
+      oldOpt.value = curPro; oldOpt.textContent = curPro;
+      proSelect.appendChild(oldOpt);
+    }
+    proSelect.value = curPro;
+    proSelect.addEventListener("change", function(){
+      if(proSelect.value) item.proNameMap[proKey] = proSelect.value;
+      else delete item.proNameMap[proKey];
+      saveNow();
+    });
+    nameLabel.appendChild(proSelect);
     card.appendChild(nameLabel);
 
     var top = document.createElement("div");
