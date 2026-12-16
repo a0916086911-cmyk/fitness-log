@@ -564,7 +564,7 @@
       curIsAlt: !!it.curIsAlt,
       doneMark: !!it.doneMark,
       doneMarks: (it.doneMarks && typeof it.doneMarks==="object") ? it.doneMarks : {},
-      proNameMap: (function(){ var out={}; if(it.proNameMap && typeof it.proNameMap==="object"){ Object.keys(it.proNameMap).forEach(function(k){ if(typeof it.proNameMap[k]==="string" && it.proNameMap[k]) out[k]=it.proNameMap[k]; }); } return out; })()
+      proNameMap: (function(){ var out={}; if(it.proNameMap && typeof it.proNameMap==="object"){ Object.keys(it.proNameMap).forEach(function(k){ if(typeof it.proNameMap[k]==="string") out[k]=it.proNameMap[k]; }); } return out; })()
     };
     var recs = Array.isArray(it.records) ? it.records : [];
     item.records = recs.map(normRecord);
@@ -686,7 +686,7 @@
         if(!main.tips && it.tips) main.tips = it.tips;
         if(!main.memo && it.memo) main.memo = it.memo;
         if(!main.proNameMap || typeof main.proNameMap!=="object") main.proNameMap = {};
-        if(it.proNameMap) Object.keys(it.proNameMap).forEach(function(k){ if(!main.proNameMap[k]) main.proNameMap[k]=it.proNameMap[k]; });
+        if(it.proNameMap) Object.keys(it.proNameMap).forEach(function(k){ if(!Object.prototype.hasOwnProperty.call(main.proNameMap,k)) main.proNameMap[k]=it.proNameMap[k]; });
         if(!main.doneMarks || typeof main.doneMarks!=="object") main.doneMarks = {};
         Object.keys(it.doneMarks||{}).forEach(function(k){ if(it.doneMarks[k]) main.doneMarks[k] = true; });
         items[idx] = main;
@@ -1430,7 +1430,7 @@
   function matchesSearch(item){
     var q=(document.getElementById("searchBox")||{}).value||"";
     if(!q) return true;
-    return item.name.indexOf(q)>=0 || (item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;});
+    return item.name.indexOf(q)>=0 || (item.alts||[]).some(function(a){return a.name.indexOf(q)>=0;}) || Object.keys(item.proNameMap||{}).some(function(k){return (item.proNameMap[k]||"").indexOf(q)>=0;});
   }
   function moveTargetIndex(item, dir){
     var arr = cat().items;
@@ -1462,9 +1462,9 @@
     nameLabel.appendChild(nameLabelText);
     item.proNameMap = item.proNameMap || {};
     var proKey = item.curId || "main";
-    if(!item.proNameMap[proKey]){
+    if(!Object.prototype.hasOwnProperty.call(item.proNameMap, proKey)){
       var autoPro = correctName(item.name);
-      if(autoPro) item.proNameMap[proKey] = autoPro;
+      item.proNameMap[proKey] = autoPro || "";
     }
     var proSelect = document.createElement("select");
     proSelect.className = "pro-name-select";
@@ -1491,7 +1491,7 @@
     proSelect.value = curPro;
     proSelect.addEventListener("change", function(){
       if(proSelect.value) item.proNameMap[proKey] = proSelect.value;
-      else delete item.proNameMap[proKey];
+      else item.proNameMap[proKey] = "";
       saveNow();
     });
     nameLabel.appendChild(proSelect);
