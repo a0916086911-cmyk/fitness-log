@@ -1453,7 +1453,13 @@
     nameLabel.className = "name-label";
     var nameLabelText = document.createElement("span");
     nameLabelText.className = "name-label-text";
-    var correct = correctName(item.name);
+    item.proNameMap = item.proNameMap || {};
+    var proKey = item.curId || "main";
+    if(!item.proNameMap[proKey]){
+      var autoPro = correctName(item.name);
+      if(autoPro) item.proNameMap[proKey] = autoPro;
+    }
+    var correct = item.proNameMap[proKey] || "";
     nameLabelText.textContent = "項目名稱" + (correct ? "（" + correct + "）" : "");
     nameLabel.appendChild(nameLabelText);
     card.appendChild(nameLabel);
@@ -1469,8 +1475,6 @@
     name.setAttribute("aria-label","項目名稱");
     name.addEventListener("input", function(){
       item.name = name.value;
-      var c = correctName(name.value);
-      nameLabelText.textContent = "項目名稱" + (c ? "（" + c + "）" : "");
       /* 打字中先不要合併同名：打到一半跟別項同名就合併，後面打的字會進到被換掉的那份而遺失。
          停頓約 0.9 秒後才合併，合併了就重畫並提示。 */
       sameNameHoldUntil = Date.now() + 900;
