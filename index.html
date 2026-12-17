@@ -2833,18 +2833,23 @@
     DATA_IDS.forEach(function(cid){
       ((state.cats[cid] || {}).items || []).forEach(function(item){
         /* 同名共用項目在多個類別是同一份紀錄，只匯出一次，避免表格重複計算 */
+        /* 項目名稱固定用主器材名稱：目前切到替代器材時 item.name 是替代名稱，
+           直接用會讓主器材的紀錄在表格裡也變成替代器材名稱。 */
+        var mainAltEntry = (item.alts || []).filter(function(a){ return a && !a.isAlt; })[0];
+        var itemName = (item.curIsAlt && mainAltEntry && mainAltEntry.name) ? mainAltEntry.name : (item.name || "");
+        var normKey = function(s){ return String(s || "").replace(/\s+/g, " ").trim(); };
         var proByEquip = {};
         (item.alts || []).forEach(function(a){
-          if(a && a.name && item.proNameMap && item.proNameMap[a.curId]) proByEquip[a.name.trim()] = item.proNameMap[a.curId];
+          if(a && a.name && item.proNameMap && item.proNameMap[a.curId]) proByEquip[normKey(a.name)] = item.proNameMap[a.curId];
         });
-        if(item.name && item.proNameMap && item.proNameMap[item.curId]) proByEquip[item.name.trim()] = item.proNameMap[item.curId];
+        if(item.name && item.proNameMap && item.proNameMap[item.curId]) proByEquip[normKey(item.name)] = item.proNameMap[item.curId];
         var proVals = Object.keys(item.proNameMap || {}).map(function(k){ return item.proNameMap[k]; }).filter(function(v){ return v; });
         (item.records || []).forEach(function(rec){
           if(rec.id && seenRec[rec.id]) return;
           if(rec.id) seenRec[rec.id] = true;
           var equip = (rec.equipName || "").trim();
-          var pro = proByEquip[equip] || (proVals.length === 1 ? proVals[0] : "");
           var note = (rec.note || "").trim();
+          var pro = proByEquip[normKey(equip)] || proByEquip[normKey(note)] || (proVals.length === 1 ? proVals[0] : "");
           var equipNote = equip && note && note !== equip ? equip + "（" + note + "）" : (equip || note);
           var sets = (rec.setsList && rec.setsList.length) ? rec.setsList
             : [{ weights: rec.weights || [], reps: rec.reps || "" }];
@@ -2855,11 +2860,11 @@
             var reps = String(s.reps == null ? "" : s.reps).trim();
             if(!ws.length && !reps) return;
             wrote = true;
-            rows.push([catLabels[cid] || cid, item.name || "", pro, rec.date || "", equipNote,
+            rows.push([catLabels[cid] || cid, itemName, pro, rec.date || "", equipNote,
               si + 1, ws.join("+"), rec.unit === "lb" ? "磅" : "公斤", reps, rec.memo || ""]);
           });
           if(!wrote){
-            rows.push([catLabels[cid] || cid, item.name || "", pro, rec.date || "", equipNote,
+            rows.push([catLabels[cid] || cid, itemName, pro, rec.date || "", equipNote,
               1, "", rec.unit === "lb" ? "磅" : "公斤", "", rec.memo || ""]);
           }
         });
