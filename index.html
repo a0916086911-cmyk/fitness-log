@@ -1374,9 +1374,9 @@
   }
 
   var PRO_NAME_GROUPS = [["胸", ["槓鈴臥推", "啞鈴臥推", "上斜槓鈴臥推", "史密斯臥推", "槓片胸推機", "槓片水平胸推機", "槓片上斜胸推機", "器械上胸推", "蝴蝶機夾胸", "蝴蝶機", "跪姿雙手纜繩夾胸", "雙槓撐體"]], ["背", ["引體向上", "滑輪下拉", "寬握滑輪下拉", "纜繩直臂下拉", "坐姿划船", "槓片式坐姿划船", "坐姿窄握纜繩划船", "坐姿寬握纜繩划船", "槓鈴划船", "啞鈴划船", "硬舉", "反向飛鳥", "Cable纜繩面拉"]], ["腿", ["深蹲", "史密斯深蹲", "保加利亞分腿蹲", "弓步蹲", "羅馬尼亞硬舉", "45度斜板腿推機", "哈克深蹲機", "腿推機", "坐姿腿伸展機", "坐姿腿後勾", "腿後勾", "腿彎舉", "髖外展機、內收機", "髖內收機", "髖外展機", "槓片式臀推機", "站姿提踵機", "坐姿提踵機"]], ["肩", ["槓片肩推機", "槓鈴肩推", "啞鈴肩推", "單手纜繩側平舉", "纜繩側平舉", "啞鈴側平舉", "啞鈴前平舉", "纜繩直立提拉"]], ["手臂", ["槓鈴二頭彎舉", "啞鈴二頭彎舉", "錘式彎舉", "纜繩繩索二頭彎舉", "牧師椅二頭彎舉機", "纜繩三頭下壓", "纜繩過頭三頭伸展", "窄握臥推"]], ["腹", ["坐姿捲腹機", "懸吊抬腿", "仰臥起坐", "棒式", "俄羅斯轉體"]], ["其他", ["跑步機", "飛輪", "橢圓機", "划船機"]]];
-  /* 自訂專業名稱與常用次數只存這支手機的 localStorage（fitness-custom-pro-names /
-     fitness-pro-name-counts），不包進匯出備份；換手機後自訂清單要重新加，
-     但已選好的專業名稱本身存在項目資料裡，會跟著備份走。 */
+  /* 自訂專業名稱與常用次數平常存這支手機的 localStorage（fitness-custom-pro-names /
+     fitness-pro-name-counts），匯出備份時一併包進 prefs，匯入時還原；
+     舊備份沒有 prefs 時保留目前手機上的清單，不清掉。 */
   var CUSTOM_PRO_KEY = "fitness-custom-pro-names";
   var PRO_COUNT_KEY = "fitness-pro-name-counts";
   var CUSTOM_PRO_VALUE = "__custom_pro_name__";
@@ -1430,6 +1430,31 @@
     return Object.keys(counts)
       .sort(function(a, b){ return counts[b] - counts[a] || a.localeCompare(b, "zh-Hant"); })
       .slice(0, limit || 5);
+  }
+  function backupPrefs(){
+    return { customProNames: loadCustomProNames(), proNameCounts: loadProCounts(),
+             restSeconds: getRestSeconds() };
+  }
+  function restoreBackupPrefs(prefs){
+    if(!prefs || typeof prefs !== "object") return;
+    if(Array.isArray(prefs.customProNames)){
+      var seen = {}, list = [];
+      prefs.customProNames.forEach(function(n){
+        if(typeof n !== "string") return;
+        n = n.trim();
+        if(n && !seen[n] && !isBuiltInProName(n)){ seen[n] = true; list.push(n); }
+      });
+      try{ localStorage.setItem(CUSTOM_PRO_KEY, JSON.stringify(list)); }catch(e){}
+    }
+    if(prefs.proNameCounts && typeof prefs.proNameCounts === "object" && !Array.isArray(prefs.proNameCounts)){
+      var counts = {};
+      Object.keys(prefs.proNameCounts).forEach(function(k){
+        var v = Number(prefs.proNameCounts[k]);
+        if(k && isFinite(v) && v > 0) counts[k] = Math.floor(v);
+      });
+      try{ localStorage.setItem(PRO_COUNT_KEY, JSON.stringify(counts)); }catch(e){}
+    }
+    if([60,90,120].indexOf(prefs.restSeconds) >= 0) setRestSeconds(prefs.restSeconds);
   }
   function correctName(name){
     var n = (name||"").replace(/\s+/g," ").trim();
@@ -2855,7 +2880,9 @@
     flushEditing();
     var mediaMissing = 0;
     eachMediaEntry(function(m){ if(!m.dataUrl) mediaMissing++; });
-    var blob = new Blob([JSON.stringify(dedupedStateCopy(),null,2)], {type:"application/json"});
+    var exportCopy = dedupedStateCopy();
+    exportCopy.prefs = backupPrefs();
+    var blob = new Blob([JSON.stringify(exportCopy,null,2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     var nowD = new Date();
@@ -2887,6 +2914,7 @@
       if(!parsed || !parsed.cats){ showNotice("這個檔案不是課表備份（缺少課表資料），匯入失敗。", true); return; }
       try{
         state = normalize(parsed);
+        restoreBackupPrefs(parsed.prefs);
         syncSameNameItems();
         storedMediaIds = {};
         ui.editing = null;
