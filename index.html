@@ -173,6 +173,8 @@
   .card.item-done .name-label,.card.item-done .name-input{color:#fff !important}
   .card.item-done .icon-btn{display:none !important}
   .card.item-done .pro-name-select{display:none !important}
+  .done-item-name{display:none}
+  .card.item-done .done-item-name{display:inline;color:#fff !important;font-size:16px;font-weight:900}
   .progress .week-summary{flex-basis:100%;color:var(--muted);font-weight:600;font-size:13px}
   .convert-hint{font-size:13px;font-weight:700;color:var(--muted);margin:2px 0 8px}
   @keyframes restFlash{0%,100%{background:#e4571d;color:#fff}50%{background:#ffd60a;color:#000}}
@@ -1577,6 +1579,10 @@
     nameLabelText.className = "name-label-text";
     nameLabelText.textContent = "項目名稱";
     nameLabel.appendChild(nameLabelText);
+    var doneItemName = document.createElement("span");
+    doneItemName.className = "done-item-name";
+    doneItemName.textContent = item.name || "";
+    nameLabel.appendChild(doneItemName);
     item.proNameMap = item.proNameMap || {};
     var proKey = item.curId || "main";
     if(!Object.prototype.hasOwnProperty.call(item.proNameMap, proKey)){
