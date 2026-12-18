@@ -1574,6 +1574,7 @@
   function buildCard(item, idx){
     var card = document.createElement("section");
     card.className = "card" + (isDoneMark(item) ? " item-done" : "");
+    card.id = "card-" + item.id;
 
     var nameLabel = document.createElement("div");
     nameLabel.className = "name-label";
@@ -1834,10 +1835,22 @@
       doneMarkBtn.title = "練完這個項目就按下去，卡片會反黑；按最下方完成訓練後恢復";
       doneMarkBtn.addEventListener("click", function(){
         if(!item.doneMarks || typeof item.doneMarks!=="object") item.doneMarks = {};
+        var markingDone = !item.doneMarks[dataId()];
         if(item.doneMarks[dataId()]) delete item.doneMarks[dataId()];
         else item.doneMarks[dataId()] = true;
         item.doneMark = false;
         saveNow(); render();
+        if(markingDone){
+          var items = cat().items;
+          var pos = items.indexOf(item);
+          var target = null;
+          for(var k = pos + 1; k < items.length; k++){ if(matchesSearch(items[k])){ target = items[k]; break; } }
+          var el = target ? document.getElementById("card-" + target.id) : document.getElementById("card-" + item.id);
+          if(el){
+            var y = el.getBoundingClientRect().top + window.pageYOffset - 12;
+            window.scrollTo(0, Math.max(0, y));
+          }
+        }
       });
       var sameBtn = document.createElement("button");
       sameBtn.type = "button"; sameBtn.className = "btn small";
