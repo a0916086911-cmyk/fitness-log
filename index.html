@@ -2247,7 +2247,7 @@
       doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
       doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
       doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
-      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(); });
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); });
       setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
@@ -2270,19 +2270,6 @@
       ed.dirty = true; render();
     });
     setsFoot.appendChild(addSetBtn);
-    var restLab = document.createElement("span");
-    restLab.className = "seg-label"; restLab.textContent = "休息計時";
-    setsFoot.appendChild(restLab);
-    var restSeg = document.createElement("span"); restSeg.className = "seg";
-    [60,90,120].forEach(function(sec){
-      var rb = document.createElement("button");
-      rb.type = "button"; rb.textContent = sec + "秒";
-      if(getRestSeconds()===sec) rb.className = "on";
-      rb.setAttribute("aria-label", "休息計時 " + sec + " 秒");
-      rb.addEventListener("click", function(){ setRestSeconds(sec); render(); });
-      restSeg.appendChild(rb);
-    });
-    setsFoot.appendChild(restSeg);
     setsWrap.appendChild(setsFoot);
     box.appendChild(setsWrap);
 
