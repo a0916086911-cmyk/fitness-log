@@ -1309,6 +1309,7 @@
       var q=(document.getElementById("searchBox")||{}).value||"";
       var shown = 0;
       cat().items.forEach(function(item, idx){
+        if(ui.editing && ui.editing.itemId !== item.id) return;
         if(!matchesSearch(item)) return;
         shown++;
         listEl.appendChild(buildCard(item, idx));
