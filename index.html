@@ -1019,6 +1019,13 @@
     }
     if(rec) ui.expanded[item.id] = true;
     render();
+    var cardEl = document.getElementById("card-" + item.id);
+    if(cardEl){
+      var tabsEl2 = document.querySelector(".tabs");
+      var tabsH2 = tabsEl2 ? tabsEl2.offsetHeight : 0;
+      var y2 = cardEl.getBoundingClientRect().top + window.pageYOffset - tabsH2 - 12;
+      window.scrollTo(0, Math.max(0, y2));
+    }
   }
   function validateDraft(d){
     var allW = [];
