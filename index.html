@@ -433,6 +433,8 @@
   #searchBox{position:sticky;top:76px;z-index:19;box-shadow:0 6px 20px rgba(0,0,0,.18)}
   @media (max-width:560px){ #searchBox{top:118px} }
   #backTop{position:fixed;right:16px;bottom:22px;z-index:9997;width:48px;height:48px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:20px;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none}
+  /* 新增/編輯紀錄單獨頁面：只剩該項目一張卡，其他全部藏起來 */
+  body.editing-solo .top,body.editing-solo .progress,body.editing-solo .tabs,body.editing-solo .panel-head,body.editing-solo #searchBox,body.editing-solo #backupBanner,body.editing-solo #completeBar,body.editing-solo .foot-note,body.editing-solo #backTop{display:none !important}
 </style>
 </head>
 <body>
@@ -1032,13 +1034,7 @@
     }
     if(rec) ui.expanded[item.id] = true;
     render();
-    var cardEl = document.getElementById("card-" + item.id);
-    if(cardEl){
-      var tabsEl2 = document.querySelector(".tabs");
-      var tabsH2 = tabsEl2 ? tabsEl2.offsetHeight : 0;
-      var y2 = cardEl.getBoundingClientRect().top + window.pageYOffset - tabsH2 - 12;
-      window.scrollTo(0, Math.max(0, y2));
-    }
+    window.scrollTo(0, 0);
   }
   function validateDraft(d){
     var allW = [];
@@ -1293,7 +1289,16 @@
     completeEl.appendChild(bar);
   }
 
+  function scrollToCard(itemId){
+    var el = document.getElementById("card-" + itemId);
+    if(!el) return;
+    var tabsEl = document.querySelector(".tabs");
+    var tabsH = tabsEl ? tabsEl.offsetHeight : 0;
+    var y = el.getBoundingClientRect().top + window.pageYOffset - tabsH - 12;
+    window.scrollTo(0, Math.max(0, y));
+  }
   function render(){
+    document.body.classList.toggle("editing-solo", !!ui.editing);
     renderTabs();
     renderProgress();
     document.getElementById("panelTitle").firstChild.textContent = step().label;
@@ -2362,12 +2367,12 @@
     saveBtn.textContent = ed.recId ? "儲存" : "＋ 新增";
     saveBtn.addEventListener("click", function(){
       if(!validateDraft(d)){ ed.err = "重量欄位有不是數字的內容，請改好再儲存。"; render(); return; }
-      if(commitEditing()){ render(); showNotice(ed.recId ? "已儲存這筆紀錄。" : "已新增一筆紀錄。"); }
+      if(commitEditing()){ render(); scrollToCard(item.id); showNotice(ed.recId ? "已儲存這筆紀錄。" : "已新增一筆紀錄。"); }
     });
     var cancelBtn = document.createElement("button");
     cancelBtn.type = "button"; cancelBtn.className = "btn";
     cancelBtn.textContent = "取消";
-    cancelBtn.addEventListener("click", function(){ ui.editing = null; render(); });
+    cancelBtn.addEventListener("click", function(){ ui.editing = null; render(); scrollToCard(item.id); });
     actions.appendChild(saveBtn); actions.appendChild(cancelBtn);
     box.appendChild(actions);
 
