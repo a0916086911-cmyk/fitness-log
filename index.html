@@ -914,6 +914,36 @@
 
   function step(){ return FLOW[state.activeStep]; }
   function dataId(){ return step().dataId; }
+
+  var restTimerId = null, restEndAt = 0;
+  function startRestTimer(){
+    try{ if(navigator.audioSession) navigator.audioSession.type = "ambient"; }catch(e){}
+    restEndAt = Date.now() + 90000;
+    var bar = document.getElementById("restBar");
+    if(!bar){ bar = document.createElement("div"); bar.id="restBar"; bar.style.cssText="position:fixed;left:12px;right:12px;bottom:16px;z-index:999;background:#0f766e;color:#fff;padding:14px;border-radius:14px;text-align:center;font-weight:700;font-size:18px"; document.body.appendChild(bar); }
+    bar.style.display="block";
+    bar.onclick=function(){ clearInterval(restTimerId); bar.style.display="none"; };
+    clearInterval(restTimerId);
+    var tick=function(){
+      var left=Math.ceil((restEndAt-Date.now())/1000);
+      if(left<=0){ clearInterval(restTimerId); bar.textContent="休息結束，下一組！（點我關閉）"; beepRest(); return; }
+      bar.textContent="休息 "+left+" 秒（點我取消）";
+    };
+    tick(); restTimerId=setInterval(tick,500);
+  }
+  function beepRest(){
+    try{
+      if(navigator.audioSession) navigator.audioSession.type = "ambient";
+      var ctx = beepRest.ctx || (beepRest.ctx = new (window.AudioContext||window.webkitAudioContext)());
+      if(ctx.state==="suspended") ctx.resume();
+      [0,0.35].forEach(function(off){
+        var o=ctx.createOscillator(), g=ctx.createGain();
+        o.frequency.value=880; g.gain.value=0.25;
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime+off); o.stop(ctx.currentTime+off+0.25);
+      });
+    }catch(e){}
+  }
   function isDoneMark(item){ return !!(item.doneMarks && item.doneMarks[dataId()]); }
   function cat(){ return state.cats[dataId()]; }
   function doneCount(){ return state.completed.filter(function(x){ return x; }).length; }
@@ -2311,7 +2341,7 @@
       doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
       doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
       doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
-      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); });
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(); });
       setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
