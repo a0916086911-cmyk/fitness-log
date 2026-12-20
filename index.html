@@ -1787,8 +1787,24 @@
         var arr = cat().items;
         var deletedName = item.name || "未命名";
         if(Array.isArray(item.alts) && item.alts.length){
+          /* 只刪原器材：目前切在替代器材時，原器材在 alts 裡，要刪那一份，
+             不能把正在看的替代器材刪掉。替代器材接上來後改成主器材，
+             不再顯示「刪除此替代」。紀錄共用同一份，全部保留不刪。 */
+          if(item.curIsAlt){
+            var mainIdx = item.alts.findIndex(function(a){ return a && !a.isAlt; });
+            if(mainIdx >= 0){
+              deletedName = item.alts[mainIdx].name || "未命名";
+              item.alts.splice(mainIdx, 1);
+              item.curIsAlt = false;
+              if(ui.editing && ui.editing.itemId===item.id) ui.editing = null;
+              saveNow(); render();
+              showNotice("已刪除原器材「" + deletedName + "」，替代器材「" + (item.name||"未命名") + "」接上來，紀錄保留");
+              return;
+            }
+          }
           var keep = item.alts.shift();
-          item.curId = keep.curId; item.name = keep.name; item.curIsAlt = !!keep.isAlt;
+          item.curId = keep.curId; item.name = keep.name; item.curIsAlt = false;
+          if(ui.editing && ui.editing.itemId===item.id) ui.editing = null;
           saveNow(); render();
           showNotice("已刪除「" + deletedName + "」，替代器材「" + (item.name||"未命名") + "」與紀錄保留");
           return;
