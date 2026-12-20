@@ -918,7 +918,7 @@
   var restTimerId = null, restEndAt = 0;
   function startRestTimer(){
     try{ if(navigator.audioSession) navigator.audioSession.type = "ambient"; }catch(e){}
-    restEndAt = Date.now() + 90000;
+    restEndAt = Date.now() + (parseInt(localStorage.getItem("fitness-rest-seconds")||"90",10)||90)*1000;
     var bar = document.getElementById("restBar");
     if(!bar){ bar = document.createElement("div"); bar.id="restBar"; bar.style.cssText="position:fixed;left:12px;right:12px;bottom:16px;z-index:999;background:#0f766e;color:#fff;padding:14px;border-radius:14px;text-align:center;font-weight:700;font-size:18px"; document.body.appendChild(bar); }
     bar.style.display="block";
@@ -931,6 +931,16 @@
     };
     tick(); restTimerId=setInterval(tick,500);
   }
+
+  function unlockRestAudio(){
+    try{
+      if(navigator.audioSession) navigator.audioSession.type = "ambient";
+      var ctx = beepRest.ctx || (beepRest.ctx = new (window.AudioContext||window.webkitAudioContext)());
+      if(ctx.state==="suspended") ctx.resume();
+      var o=ctx.createOscillator(), g=ctx.createGain(); g.gain.value=0.0001;
+      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+0.05);
+    }catch(e){}
+  }
   function beepRest(){
     try{
       if(navigator.audioSession) navigator.audioSession.type = "ambient";
@@ -938,7 +948,7 @@
       if(ctx.state==="suspended") ctx.resume();
       [0,0.35].forEach(function(off){
         var o=ctx.createOscillator(), g=ctx.createGain();
-        o.frequency.value=880; g.gain.value=0.25;
+        o.frequency.value=880; g.gain.value=0.6;
         o.connect(g); g.connect(ctx.destination);
         o.start(ctx.currentTime+off); o.stop(ctx.currentTime+off+0.25);
       });
@@ -2341,7 +2351,7 @@
       doneSet.className = "set-done-btn" + (setObj.done ? " on" : "");
       doneSet.textContent = setObj.done ? "✓ 已練完" : "✓ 確認";
       doneSet.setAttribute("aria-label", "第" + (si+1) + "組完成確認");
-      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done) startRestTimer(); });
+      doneSet.addEventListener("click", function(){ setObj.done = !setObj.done; ed.dirty = true; render(); if(setObj.done){ unlockRestAudio(); startRestTimer(); } });
       setRow.appendChild(doneSet);
       if(d.setsList.length > 1){
         var delSet = document.createElement("button");
@@ -2364,6 +2374,13 @@
       ed.dirty = true; render();
     });
     setsFoot.appendChild(addSetBtn);
+    [60,90,180].forEach(function(sec){
+      var b=document.createElement("button"); b.type="button"; b.className="btn small ghost";
+      b.textContent=sec+"秒";
+      if((parseInt(localStorage.getItem("fitness-rest-seconds")||"90",10)||90)===sec) b.style.outline="2px solid #14b8a6";
+      b.addEventListener("click",function(){ localStorage.setItem("fitness-rest-seconds",String(sec)); unlockRestAudio(); render(); });
+      setsFoot.appendChild(b);
+    });
     setsWrap.appendChild(setsFoot);
     box.appendChild(setsWrap);
 
