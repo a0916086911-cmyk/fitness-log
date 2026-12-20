@@ -731,6 +731,10 @@
     state = raw ? normalize(JSON.parse(raw)) : blankState();
   }catch(e){ state = blankState(); }
   syncSameNameItems();
+  if(Array.isArray(state.completed) && state.completed.length && state.completed.every(function(x){ return x; })){
+    state.completed = state.completed.map(function(){ return false; });
+    DATA_IDS.forEach(function(cid){ (state.cats[cid].items||[]).forEach(function(it){ it.doneMarks = {}; it.doneMark = false; }); });
+  }
 
   /* ---------- runtime-only UI state (never persisted) ---------- */
   var ui = {
