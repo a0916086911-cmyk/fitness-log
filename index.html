@@ -1785,10 +1785,18 @@
     del.addEventListener("click", function(){
       armConfirm(del, "確認刪除", function(){
         var arr = cat().items;
+        var deletedName = item.name || "未命名";
+        if(Array.isArray(item.alts) && item.alts.length){
+          var keep = item.alts.shift();
+          item.curId = keep.curId; item.name = keep.name; item.curIsAlt = !!keep.isAlt;
+          saveNow(); render();
+          showNotice("已刪除「" + deletedName + "」，替代器材「" + (item.name||"未命名") + "」與紀錄保留");
+          return;
+        }
         arr.splice(arr.indexOf(item),1);
         if(ui.editing && ui.editing.itemId===item.id) ui.editing = null;
         saveNow(); render();
-        showNotice("已刪除項目「" + (item.name || "未命名") + "」");
+        showNotice("已刪除項目「" + deletedName + "」");
       });
     });
     var moveUp = document.createElement("button");
