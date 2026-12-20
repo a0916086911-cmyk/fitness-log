@@ -1271,6 +1271,11 @@
           var finishedLabel = step().label;
           cat().items.forEach(function(it){ if(it.doneMarks) delete it.doneMarks[dataId()]; it.doneMark = false; });
           state.completed[state.activeStep] = true;
+          var allDoneCycle = state.completed.every(function(x){ return x; });
+          if(allDoneCycle){
+            state.completed = state.completed.map(function(){ return false; });
+            DATA_IDS.forEach(function(cid){ (state.cats[cid].items||[]).forEach(function(it){ it.doneMarks = {}; it.doneMark = false; }); });
+          }
           state.activeStep = nextIdx;
           if(!Array.isArray(state.trainDays)) state.trainDays = [];
           if(state.trainDays.indexOf(today()) < 0){ state.trainDays.push(today()); state.trainDays.sort(); }
