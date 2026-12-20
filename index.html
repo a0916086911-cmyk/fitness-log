@@ -915,44 +915,70 @@
   function step(){ return FLOW[state.activeStep]; }
   function dataId(){ return step().dataId; }
 
-  var restTimerId = null, restEndAt = 0;
-  function startRestTimer(){
-    try{ if(navigator.audioSession) navigator.audioSession.type = "ambient"; }catch(e){}
-    restEndAt = Date.now() + (parseInt(localStorage.getItem("fitness-rest-seconds")||"90",10)||90)*1000;
-    var bar = document.getElementById("restBar");
-    if(!bar){ bar = document.createElement("div"); bar.id="restBar"; bar.style.cssText="position:fixed;left:12px;right:12px;bottom:16px;z-index:999;background:#0f766e;color:#fff;padding:14px;border-radius:14px;text-align:center;font-weight:700;font-size:18px"; document.body.appendChild(bar); }
-    bar.style.display="block";
-    bar.onclick=function(){ clearInterval(restTimerId); bar.style.display="none"; };
-    clearInterval(restTimerId);
-    var tick=function(){
-      var left=Math.ceil((restEndAt-Date.now())/1000);
-      if(left<=0){ clearInterval(restTimerId); bar.textContent="休息結束，下一組！（點我關閉）"; beepRest(); return; }
-      bar.textContent="休息 "+left+" 秒（點我取消）";
-    };
-    tick(); restTimerId=setInterval(tick,500);
+  var restTimerId = null, restEndAt = 0, restSeq = 0, restCtx = null;
+  function getRestSeconds(){
+    var v = parseInt(localStorage.getItem("fitness-rest-seconds"), 10);
+    return [60,90,180].indexOf(v) >= 0 ? v : 90;
   }
-
+  function setRestSeconds(sec){
+    try{ localStorage.setItem("fitness-rest-seconds", String(sec)); }catch(e){}
+  }
+  function restAudioCtx(){
+    try{
+      if(navigator.audioSession) navigator.audioSession.type = "transient";
+      if(restCtx && restCtx.state === "closed") restCtx = null;
+      if(!restCtx) restCtx = new (window.AudioContext||window.webkitAudioContext)();
+      if(restCtx.state !== "running" && restCtx.resume){ var pr = restCtx.resume(); if(pr && pr.catch) pr.catch(function(){}); }
+      return restCtx;
+    }catch(e){ return null; }
+  }
   function unlockRestAudio(){
     try{
-      if(navigator.audioSession) navigator.audioSession.type = "ambient";
-      var ctx = beepRest.ctx || (beepRest.ctx = new (window.AudioContext||window.webkitAudioContext)());
-      if(ctx.state==="suspended") ctx.resume();
+      var ctx = restAudioCtx(); if(!ctx) return;
       var o=ctx.createOscillator(), g=ctx.createGain(); g.gain.value=0.0001;
       o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+0.05);
     }catch(e){}
   }
   function beepRest(){
     try{
-      if(navigator.audioSession) navigator.audioSession.type = "ambient";
-      var ctx = beepRest.ctx || (beepRest.ctx = new (window.AudioContext||window.webkitAudioContext)());
-      if(ctx.state==="suspended") ctx.resume();
-      [0,0.35].forEach(function(off){
-        var o=ctx.createOscillator(), g=ctx.createGain();
-        o.frequency.value=880; g.gain.value=0.6;
+      var ctx = restAudioCtx(); if(!ctx) return;
+      [0,0.9].forEach(function(off){
+        var t0=ctx.currentTime+off;
+        var o=ctx.createOscillator(), g=ctx.createGain(), lfo=ctx.createOscillator(), lg=ctx.createGain();
+        o.type="sine"; o.frequency.value=1568;
+        lfo.type="square"; lfo.frequency.value=20; lg.gain.value=0.45;
+        g.gain.value=0.45;
+        lfo.connect(lg); lg.connect(g.gain);
         o.connect(g); g.connect(ctx.destination);
-        o.start(ctx.currentTime+off); o.stop(ctx.currentTime+off+0.25);
+        o.start(t0); lfo.start(t0); o.stop(t0+0.7); lfo.stop(t0+0.7);
       });
     }catch(e){}
+  }
+  function startRestTimer(){
+    var mySeq = ++restSeq;
+    unlockRestAudio();
+    restEndAt = Date.now() + getRestSeconds()*1000;
+    var bar = document.getElementById("restBar");
+    if(!bar){ bar = document.createElement("div"); bar.id="restBar"; bar.style.cssText="position:fixed;left:16px;right:16px;bottom:18px;z-index:9998;background:#e4571d;color:#fff;border-radius:16px;padding:14px 18px;font-size:19px;font-weight:900;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)"; document.body.appendChild(bar); }
+    bar.classList.remove("rest-bar-flash");
+    bar.style.display="block";
+    bar.onclick=function(){ restSeq++; clearInterval(restTimerId); bar.classList.remove("rest-bar-flash"); bar.style.display="none"; };
+    clearInterval(restTimerId);
+    var tick=function(){
+      if(mySeq !== restSeq) return;
+      var left=Math.ceil((restEndAt-Date.now())/1000);
+      if(left<=0){
+        clearInterval(restTimerId);
+        bar.textContent="⏰ 休息結束，下一組！（點一下關閉）";
+        bar.classList.add("rest-bar-flash");
+        if(navigator.vibrate) navigator.vibrate([200,100,200]);
+        beepRest();
+        setTimeout(function(){ if(mySeq===restSeq){ bar.classList.remove("rest-bar-flash"); bar.style.display="none"; } }, 4000);
+        return;
+      }
+      bar.textContent="⏱ 休息 "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0")+"（點一下取消）";
+    };
+    tick(); restTimerId=setInterval(tick,250);
   }
   function isDoneMark(item){ return !!(item.doneMarks && item.doneMarks[dataId()]); }
   function cat(){ return state.cats[dataId()]; }
@@ -1547,7 +1573,7 @@
       });
       try{ localStorage.setItem(PRO_COUNT_KEY, JSON.stringify(counts)); }catch(e){}
     }
-    if([60,90,120].indexOf(prefs.restSeconds) >= 0) setRestSeconds(prefs.restSeconds);
+    if([60,90,180].indexOf(prefs.restSeconds) >= 0) setRestSeconds(prefs.restSeconds);
   }
   function correctName(name){
     var n = (name||"").replace(/\s+/g," ").trim();
@@ -2851,73 +2877,6 @@
     if(last){ last.focus(); last.scrollIntoView({behavior:"smooth", block:"center"}); }
   });
 
-  var restTimer = null;
-  var restAudioCtx = null;
-  var restTimerSeq = 0;
-  function getRestAudioCtx(){
-    try{
-      if(restAudioCtx && restAudioCtx.state === "closed") restAudioCtx = null;
-      if(!restAudioCtx){
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if(!AC) return null;
-        restAudioCtx = new AC();
-      }
-      if(restAudioCtx.state !== "running" && restAudioCtx.resume){ var p = restAudioCtx.resume(); if(p && p.catch) p.catch(function(){}); }
-      return restAudioCtx;
-    }catch(e){ return null; }
-  }
-  function getRestSeconds(){
-    var v = parseInt(localStorage.getItem("fitness-rest-seconds"), 10);
-    return [60,90,120].indexOf(v) >= 0 ? v : 90;
-  }
-  function setRestSeconds(sec){
-    try{ localStorage.setItem("fitness-rest-seconds", String(sec)); }catch(e){}
-  }
-  function startRestTimer(sec){
-    if(!sec) sec = getRestSeconds();
-    var mySeq = ++restTimerSeq;
-    var bar = document.getElementById("restBar");
-    if(!bar){
-      bar = document.createElement("div"); bar.id = "restBar";
-      bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:18px;z-index:9998;background:#e4571d;color:#fff;border-radius:16px;padding:14px 18px;font-size:19px;font-weight:900;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)";
-      bar.addEventListener("click", function(){ restTimerSeq++; clearInterval(restTimer); bar.classList.remove("rest-bar-flash"); bar.remove(); });
-      document.body.appendChild(bar);
-    }
-    bar.classList.remove("rest-bar-flash");
-    var endAt = Date.now() + sec*1000;
-    var audioCtx = getRestAudioCtx();
-    function beep(){
-      audioCtx = getRestAudioCtx();
-      if(!audioCtx) return;
-      [0,0.9].forEach(function(off){
-        try{
-          var t0 = audioCtx.currentTime + off;
-          var o = audioCtx.createOscillator(), g = audioCtx.createGain(), lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
-          o.type = "sine"; o.frequency.value = 1568;
-          lfo.type = "square"; lfo.frequency.value = 20; lg.gain.value = 0.45;
-          g.gain.value = 0.45;
-          lfo.connect(lg); lg.connect(g.gain);
-          o.connect(g); g.connect(audioCtx.destination);
-          o.start(t0); lfo.start(t0); o.stop(t0 + 0.7); lfo.stop(t0 + 0.7);
-        }catch(e){}
-      });
-    }
-    function tick(){
-      if(mySeq !== restTimerSeq) return;
-      var left = Math.ceil((endAt - Date.now())/1000);
-      if(left <= 0){
-        clearInterval(restTimer);
-        bar.textContent = "⏰ 休息結束，下一組！（點一下關閉）";
-        bar.classList.add("rest-bar-flash");
-        if(navigator.vibrate) navigator.vibrate([200,100,200]);
-        beep();
-        setTimeout(function(){ if(mySeq === restTimerSeq){ bar.classList.remove("rest-bar-flash"); bar.remove(); } }, 4000);
-        return;
-      }
-      bar.textContent = "⏱ 休息 " + Math.floor(left/60) + ":" + String(left%60).padStart(2,"0") + "（點一下取消）";
-    }
-    clearInterval(restTimer); tick(); restTimer = setInterval(tick, 250);
-  }
   document.getElementById("searchBox").addEventListener("input", function(){ render(); });
   var backTop = document.createElement("button"); backTop.id = "backTop"; backTop.type = "button"; backTop.textContent = "↑"; backTop.setAttribute("aria-label","回到頂部");
   backTop.addEventListener("click", function(){ window.scrollTo({top:0, behavior:"smooth"}); });
