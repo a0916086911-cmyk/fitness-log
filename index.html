@@ -471,6 +471,18 @@
 
   <div id="completeBar"></div>
 
+  <div id="syncBox" style="border:1.5px solid var(--line,#2b2f3a);border-radius:14px;padding:12px 14px;margin:14px 0">
+    <div style="font-weight:900;margin-bottom:8px">🔄 同步（手錶／伺服器）</div>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px">
+      <input type="checkbox" id="syncEnabled" style="width:20px;height:20px"> 開啟同步
+    </label>
+    <input id="syncUrl" type="url" inputmode="url" autocomplete="off" placeholder="伺服器網址（已預填）" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#2b2f3a);background:var(--surface,#1a1d24);color:inherit;font-size:16px;margin-bottom:8px">
+    <input id="syncCode" type="password" autocomplete="off" placeholder="配對碼（至少 16 字元，手錶輸入同一組）" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#2b2f3a);background:var(--surface,#1a1d24);color:inherit;font-size:16px;margin-bottom:8px">
+    <button class="btn" id="syncBtn" type="button">立即同步</button>
+    <p id="syncStatus" style="margin:8px 0 0;font-size:14px;opacity:.85">同步未開啟（不會連網）。</p>
+    <p style="margin:6px 0 0;font-size:13px;opacity:.7">只同步類別／項目／日期／重量／單位／下數，不送照片影片與備忘錄。未開啟時不會連網，課表照常用。</p>
+  </div>
+
   <p class="foot-note" id="storageStatus">媒體儲存：檢查中…</p>
   <p class="foot-note">用 iPhone 的 Safari 開啟這個頁面，點「分享」→「加入主畫面」，就會有專屬圖示，點開全螢幕像 App 一樣使用、沒有網址列，紀錄一樣存在這支手機裡。<br>換手機或清除瀏覽器資料之前，先用「匯出備份」存一份檔案，再到新裝置「匯入備份」還原。<br>從 LINE 開啟時，建議改用 Safari / Chrome 開啟，資料比較存得住。</p>
 </div>
@@ -571,7 +583,11 @@
         var rl2 = Array.isArray(r.repsList) ? r.repsList.filter(function(x){ return String(x).trim()!==""; }) : [];
         if(rl2.length) return rl2.map(function(rp){ return { weights: w.slice(), reps: String(rp) }; });
         return [{ weights: w.slice(), reps: r.reps==null ? "" : String(r.reps) }];
-      })()
+      })(),
+      /* 同步用的每組 id／時間／指紋，讀回來要保留，否則每次重開 id 都換新 */
+      syncIds: Array.isArray(r.syncIds) ? r.syncIds.slice(0,20).map(function(x){ return x==null?"":String(x); }) : [],
+      syncAts: Array.isArray(r.syncAts) ? r.syncAts.slice(0,20).map(function(x){ return Number(x)||0; }) : [],
+      syncFps: Array.isArray(r.syncFps) ? r.syncFps.slice(0,20).map(function(x){ return x==null?"":String(x); }) : []
     };
   }
   function normItem(it){
@@ -1069,7 +1085,7 @@
   function cloneRecord(rec){
     return {
       id: rec.id, date: rec.date, note: rec.note, equipment: rec.equipment,
-      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice(), equipName: rec.equipName||"", setsList: JSON.parse(JSON.stringify(rec.setsList||[{weights:rec.weights.slice(),reps:""}]))
+      unit: rec.unit, weights: rec.weights.slice(), memo: rec.memo || "", sets: rec.sets||"", reps: rec.reps||"", feel: rec.feel||"", repsList: (rec.repsList||["","","",""]).slice(), equipName: rec.equipName||"", syncIds: (rec.syncIds||[]).slice(), syncAts: (rec.syncAts||[]).slice(), syncFps: (rec.syncFps||[]).slice(), setsList: JSON.parse(JSON.stringify(rec.setsList||[{weights:rec.weights.slice(),reps:""}]))
     };
   }
   function openEditor(item, rec){
@@ -1149,6 +1165,7 @@
       memo: d.memo || "", sets: d.sets || "", reps: d.reps || "", feel: d.feel || "",
       repsList: cleanSets.map(function(s){ return s.reps || ""; }),
       setsList: cleanSets,
+      syncIds: (d.syncIds||[]).slice(), syncAts: (d.syncAts||[]).slice(), syncFps: (d.syncFps||[]).slice(),
       equipName: (item.name||"").trim()
     };
     while(clean.weights.length<4) clean.weights.push("");
@@ -3013,6 +3030,7 @@
       if(!parsed || !parsed.cats){ showNotice("這個檔案不是課表備份（缺少課表資料），匯入失敗。", true); return; }
       try{
         state = normalize(parsed);
+        clearSyncKnownAfterImport();
         restoreBackupPrefs(parsed.prefs);
         syncSameNameItems();
         storedMediaIds = {};
@@ -3024,6 +3042,479 @@
     };
     rd.readAsText(f);
   });
+
+  /* ================= 同步（手錶／伺服器）=================
+     協定見 fitness-sync/PROTOCOL.md：每組一筆、id+updatedAt 合併、deleted 墓碑。
+     只送類別／項目／日期／重量／單位／下數，不送照片影片、備忘錄、要領。
+     預設關閉；未開啟或未填網址／配對碼時完全不連網，行為與原本一樣。
+     每組的穩定 id 存在日期紀錄物件的 syncIds[]（與 setsList 同序），
+     syncAts[] 為該組上次同步用的 updatedAt，syncFps[] 為內容指紋（判斷本地有沒有改過）。 */
+  /* SYNC-CORE-BEGIN */
+  var SYNC_CAT_LABELS = { chestA:"胸A", back:"背", legA:"腿A", chestB:"胸B", legB:"腿B" };
+  var SYNC_LABEL_TO_ID = { "胸A":"chestA", "背":"back", "腿A":"legA", "胸B":"chestB", "腿B":"legB" };
+  function syncNormName(s){ return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
+  function syncFingerprint(r){
+    return [r.cat, r.item, r.date, r.weight, r.unit, r.reps].join("|");
+  }
+  function syncValidRecord(r){
+    return !!(r && typeof r.id === "string" && r.id &&
+      SYNC_LABEL_TO_ID.hasOwnProperty(r.cat) &&
+      syncNormName(r.item) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || "")) &&
+      isFinite(Number(r.weight)) && isFinite(Number(r.reps)) &&
+      isFinite(Number(r.updatedAt)));
+  }
+  function syncCleanRecord(r){
+    return {
+      id: String(r.id), cat: r.cat, item: syncNormName(r.item), date: String(r.date),
+      weight: Math.round(Number(r.weight) * 1000) / 1000,
+      unit: r.unit === "lb" ? "lb" : "kg",
+      reps: Math.max(0, Math.round(Number(r.reps))),
+      updatedAt: Number(r.updatedAt), deleted: !!r.deleted
+    };
+  }
+  /* 合併規則：同 id 取 updatedAt 較新者；同時間墓碑勝；不同 id 全保留，永不整包覆蓋。 */
+  function mergeSyncRecords(a, b){
+    var byId = {};
+    [a || [], b || []].forEach(function(list){
+      list.forEach(function(raw){
+        if(!syncValidRecord(raw)) return;
+        var r = syncCleanRecord(raw);
+        var cur = byId[r.id];
+        if(!cur || r.updatedAt > cur.updatedAt ||
+           (r.updatedAt === cur.updatedAt && r.deleted && !cur.deleted)){
+          byId[r.id] = r;
+        }
+      });
+    });
+    return Object.keys(byId).sort().map(function(id){ return byId[id]; });
+  }
+  function syncMainItemName(item){
+    var main = (item.alts || []).filter(function(x){ return x && !x.isAlt; })[0];
+    return syncNormName((item.curIsAlt && main && main.name) ? main.name : item.name);
+  }
+  function syncRecordItemName(item, rec){
+    return syncNormName(rec.equipName) || syncMainItemName(item);
+  }
+  function syncSetWeight(set){
+    var total = 0;
+    ((set && set.weights) || []).forEach(function(w){
+      var n = Number(String(w == null ? "" : w).trim());
+      if(isFinite(n)) total += n;
+    });
+    return Math.round(total * 1000) / 1000;
+  }
+  function syncSetIsBlank(set){
+    if(!set) return true;
+    var hasW = ((set.weights) || []).some(function(w){ return String(w == null ? "" : w).trim() !== ""; });
+    return !hasW && String(set.reps == null ? "" : set.reps).trim() === "";
+  }
+  function syncNewId(now){
+    return "web-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+  /* 把本地課表攤平成協定紀錄（每組一筆）。會把新產生的 id／時間／指紋寫回紀錄物件。
+     同名共用項目只送一次（以日期紀錄 id 去重）；空白組、沒名稱、沒日期的跳過。 */
+  function flattenStateForSync(st, now){
+    var out = [], skipped = 0, seenRec = {}, seenSyncId = {};
+    DATA_IDS.forEach(function(cid){
+      (((st.cats || {})[cid] || {}).items || []).forEach(function(item){
+        (item.records || []).forEach(function(rec){
+          if(rec.id && seenRec[rec.id]) return;
+          if(rec.id) seenRec[rec.id] = true;
+          var itemName = syncRecordItemName(item, rec);
+          var sets = (rec.setsList && rec.setsList.length) ? rec.setsList
+            : [{ weights: rec.weights || [], reps: rec.reps || "" }];
+          if(!Array.isArray(rec.syncIds)) rec.syncIds = [];
+          if(!Array.isArray(rec.syncAts)) rec.syncAts = [];
+          if(!Array.isArray(rec.syncFps)) rec.syncFps = [];
+          sets.forEach(function(set, si){
+            if(syncSetIsBlank(set)) return;
+            if(!itemName || !/^\d{4}-\d{2}-\d{2}$/.test(String(rec.date || ""))){ skipped++; return; }
+            var r = {
+              id: "", cat: SYNC_CAT_LABELS[cid], item: itemName, date: rec.date,
+              weight: syncSetWeight(set), unit: rec.unit === "lb" ? "lb" : "kg",
+              reps: Math.max(0, parseInt(set.reps, 10) || 0),
+              updatedAt: 0, deleted: false
+            };
+            var fp = syncFingerprint(r);
+            var id = rec.syncIds[si] ? String(rec.syncIds[si]) : "";
+            if(!id || seenSyncId[id]){
+              /* 首次同步，或「跟上次一樣」複製出重複 id：給新 id，時間用現在 */
+              id = syncNewId(now);
+              rec.syncIds[si] = id; rec.syncAts[si] = now; rec.syncFps[si] = fp;
+            }else if(rec.syncFps[si] && rec.syncFps[si] !== fp){
+              /* 本地改過內容：updatedAt 更新到現在（實際編輯時間沒存，只能用同步當下） */
+              rec.syncAts[si] = now; rec.syncFps[si] = fp;
+            }else if(!rec.syncFps[si]){
+              /* 有 id 但沒指紋（異常／舊資料）：沿用舊時間，不貿然蓋掉遠端較新版 */
+              rec.syncFps[si] = fp;
+              if(!Number(rec.syncAts[si])) rec.syncAts[si] = 1;
+            }
+            seenSyncId[id] = true;
+            r.id = id; r.updatedAt = Number(rec.syncAts[si]) || now;
+            out.push(r);
+          });
+        });
+      });
+    });
+    return { records: out, skipped: skipped };
+  }
+  /* 已同步過、現在本地消失的 id 產生墓碑（刪除紀錄／項目／整組清掉都靠這個）。 */
+  function buildSyncTombstones(known, currentRecords, now){
+    var cur = {};
+    (currentRecords || []).forEach(function(r){ cur[r.id] = true; });
+    var out = [];
+    Object.keys(known || {}).forEach(function(id){
+      var k = known[id];
+      if(cur[id] || !k || k.deleted || !syncValidRecord(k)) return;
+      var t = syncCleanRecord(k);
+      t.deleted = true;
+      t.updatedAt = Math.max(now, Number(k.updatedAt) + 1);
+      out.push(t);
+    });
+    return out;
+  }
+  function syncFindItem(st, cid, itemName){
+    var items = (((st.cats || {})[cid] || {}).items || []);
+    var i, it;
+    for(i = 0; i < items.length; i++){
+      it = items[i];
+      if(syncNormName(it.name) === itemName || syncMainItemName(it) === itemName) return it;
+    }
+    for(i = 0; i < items.length; i++){
+      it = items[i];
+      var hit = (it.alts || []).some(function(a){ return a && syncNormName(a.name) === itemName; });
+      if(hit) return it;
+    }
+    return null;
+  }
+  /* 把合併後的紀錄套回本地 state（就地修改傳入的 st；呼叫端傳副本，失敗不動原資料）。
+     本地沒有的 id 新建／併入對應類別項目日期；墓碑移除該組；內容相同不動本地
+     （保留槓片分格寫法，例如 45+25 不會被總重 70 蓋掉）；本地有、清單沒有的紀錄不刪。 */
+  function applySyncRecordsToState(st, records){
+    var stats = { added: 0, updated: 0, removed: 0, skipped: 0 };
+    var index = {}, touched = [];
+    DATA_IDS.forEach(function(cid){
+      (((st.cats || {})[cid] || {}).items || []).forEach(function(item){
+        (item.records || []).forEach(function(rec){
+          (rec.syncIds || []).forEach(function(id, si){
+            if(id && !index[id]) index[id] = { cid: cid, item: item, rec: rec, si: si };
+          });
+        });
+      });
+    });
+    function markTouched(item, rec){
+      if(!touched.some(function(t){ return t.rec === rec; })) touched.push({ item: item, rec: rec });
+    }
+    var toInsert = [];
+    (records || []).forEach(function(raw){
+      if(!syncValidRecord(raw)){ stats.skipped++; return; }
+      var r = syncCleanRecord(raw);
+      var loc = index[r.id];
+      if(!loc){
+        if(!r.deleted) toInsert.push(r);
+        return;
+      }
+      var rec = loc.rec, set = (rec.setsList || [])[loc.si];
+      if(r.deleted){
+        if(set){ rec.setsList[loc.si] = null; markTouched(loc.item, rec); stats.removed++; }
+        return;
+      }
+      var localFp = set ? syncFingerprint({
+        cat: SYNC_CAT_LABELS[loc.cid], item: syncRecordItemName(loc.item, rec),
+        date: rec.date, weight: syncSetWeight(set),
+        unit: rec.unit === "lb" ? "lb" : "kg",
+        reps: Math.max(0, parseInt(set.reps, 10) || 0)
+      }) : "";
+      if(set && localFp === syncFingerprint(r)){
+        rec.syncAts[loc.si] = r.updatedAt; rec.syncFps[loc.si] = localFp;
+        return;
+      }
+      if(set && SYNC_LABEL_TO_ID[r.cat] === loc.cid &&
+         syncRecordItemName(loc.item, rec) === r.item){
+        /* 同類別同項目：就地更新這一組（遠端較新才會走到這裡） */
+        var done = set.done;
+        rec.setsList[loc.si] = { weights: [String(r.weight), ""], reps: String(r.reps) };
+        if(done) rec.setsList[loc.si].done = true;
+        rec.date = r.date; rec.unit = r.unit;
+        if(!Array.isArray(rec.repsList)) rec.repsList = [];
+        rec.repsList[loc.si] = String(r.reps);
+        rec.syncAts[loc.si] = r.updatedAt; rec.syncFps[loc.si] = syncFingerprint(r);
+        stats.updated++;
+        return;
+      }
+      /* 類別或項目被改過：舊位置移除，改插到新位置 */
+      if(set){ rec.setsList[loc.si] = null; markTouched(loc.item, rec); r._done = !!set.done; }
+      toInsert.push(r);
+    });
+    /* 新紀錄：依類別／項目／日期／單位分組，併入既有日期紀錄或新建 */
+    toInsert.sort(function(a, b){
+      var ka = [a.cat, a.item, a.date, a.unit, a.updatedAt, a.id].join("|");
+      var kb = [b.cat, b.item, b.date, b.unit, b.updatedAt, b.id].join("|");
+      return ka < kb ? -1 : (ka > kb ? 1 : 0);
+    });
+    var groupRec = {};
+    toInsert.forEach(function(r){
+      var cid = SYNC_LABEL_TO_ID[r.cat];
+      if(!st.cats[cid]) st.cats[cid] = { items: [] };
+      var item = syncFindItem(st, cid, r.item);
+      if(!item){
+        item = newItem(); item.name = r.item;
+        st.cats[cid].items.push(item);
+      }
+      var gk = [cid, item.id, r.item, r.date, r.unit].join("|");
+      var rec = groupRec[gk];
+      if(!rec){
+        rec = (item.records || []).filter(function(x){
+          return x.date === r.date && (x.unit === "lb" ? "lb" : "kg") === r.unit &&
+            syncRecordItemName(item, x) === r.item &&
+            (x.setsList || []).some(function(s){ return !!s; });
+        })[0];
+        if(rec && (rec.setsList || []).every(syncSetIsBlank)){
+          rec.setsList = []; rec.syncIds = []; rec.syncAts = []; rec.syncFps = [];
+        }
+        if(!rec){
+          rec = { id: uid(), date: r.date, note: "", equipment: "plate", unit: r.unit,
+            weights: [String(r.weight), "", "", ""], memo: "", sets: "", reps: "", feel: "",
+            repsList: [], equipName: r.item, setsList: [], syncIds: [], syncAts: [], syncFps: [] };
+          item.records.push(rec);
+        }
+        groupRec[gk] = rec;
+      }
+      if(!Array.isArray(rec.syncIds)) rec.syncIds = [];
+      if(!Array.isArray(rec.syncAts)) rec.syncAts = [];
+      if(!Array.isArray(rec.syncFps)) rec.syncFps = [];
+      var newSet = { weights: [String(r.weight), ""], reps: String(r.reps) };
+      if(r._done) newSet.done = true;
+      rec.setsList.push(newSet);
+      rec.syncIds.push(r.id); rec.syncAts.push(r.updatedAt); rec.syncFps.push(syncFingerprint(r));
+      if(!Array.isArray(rec.repsList)) rec.repsList = [];
+      rec.repsList[rec.setsList.length - 1] = String(r.reps);
+      stats.added++;
+    });
+    /* 清掉墓碑／搬移留下的空位；整筆組都沒了就移除該日期紀錄（有備忘錄則保留空組） */
+    touched.forEach(function(t){
+      var rec = t.rec;
+      if(!(rec.setsList || []).some(function(s){ return s === null; })) return;
+      var keepSets = [], keepIds = [], keepAts = [], keepFps = [], keepReps = [];
+      rec.setsList.forEach(function(s, si){
+        if(!s) return;
+        keepSets.push(s);
+        keepIds.push((rec.syncIds || [])[si] || "");
+        keepAts.push((rec.syncAts || [])[si] || 0);
+        keepFps.push((rec.syncFps || [])[si] || "");
+        keepReps.push((rec.repsList || [])[si] || (s.reps || ""));
+      });
+      rec.setsList = keepSets; rec.syncIds = keepIds;
+      rec.syncAts = keepAts; rec.syncFps = keepFps; rec.repsList = keepReps;
+      if(!keepSets.length){
+        if(String(rec.memo || "").trim() || String(rec.note || "").trim() || String(rec.feel || "").trim()){
+          rec.setsList = [{ weights: ["", ""], reps: "" }];
+          rec.syncIds = [""]; rec.syncAts = [0]; rec.syncFps = [""]; rec.repsList = [""];
+        }else{
+          var idx = t.item.records.indexOf(rec);
+          if(idx >= 0) t.item.records.splice(idx, 1);
+        }
+      }
+    });
+    return stats;
+  }
+  /* SYNC-CORE-END */
+
+  var SYNC_SETTINGS_KEY = "fitness-sync-settings";
+  var SYNC_DEFAULT_URL = "https://fitness-sync.a0916086911.workers.dev";
+  var syncInFlight = false;
+  function loadSyncSettings(){
+    var d = { enabled: false, url: SYNC_DEFAULT_URL, code: "", lastSyncAt: 0, lastStatus: "", known: {}, knownFor: "" };
+    try{
+      var raw = localStorage.getItem(SYNC_SETTINGS_KEY);
+      if(!raw) return d;
+      var p = JSON.parse(raw);
+      if(!p || typeof p !== "object") return d;
+      d.enabled = !!p.enabled;
+      d.url = (typeof p.url === "string" && p.url) ? p.url : SYNC_DEFAULT_URL;
+      d.code = typeof p.code === "string" ? p.code : "";
+      d.lastSyncAt = Number(p.lastSyncAt) || 0;
+      d.lastStatus = typeof p.lastStatus === "string" ? p.lastStatus : "";
+      d.known = (p.known && typeof p.known === "object") ? p.known : {};
+      d.knownFor = typeof p.knownFor === "string" ? p.knownFor : "";
+      return d;
+    }catch(e){ return d; }
+  }
+  function saveSyncSettings(s){
+    try{ localStorage.setItem(SYNC_SETTINGS_KEY, JSON.stringify(s)); }catch(e){}
+  }
+  /* 匯入備份防護：匯入後本地少掉的紀錄不代表使用者刪除了它，
+     清空 known，下次同步就不會把消失的 id 當刪除送墓碑誤刪伺服器／手錶紀錄。
+     匯入的紀錄照常合併，伺服器上較新的紀錄會在下次同步帶回來。 */
+  function clearSyncKnownAfterImport(){
+    try{
+      var s = loadSyncSettings();
+      s.known = {}; s.knownFor = "";
+      saveSyncSettings(s);
+    }catch(e){}
+  }
+  function syncSettingsFingerprint(url, code){
+    var h = 5381, str = url + "\n" + code;
+    for(var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  function syncEndpoint(url){
+    var base = String(url || "").trim().replace(/\/+$/, "");
+    if(/\/v1\/records$/.test(base)) base = base.replace(/\/v1\/records$/, "");
+    return base + "/v1/records";
+  }
+  function syncUrlOk(url){
+    var u = String(url || "").trim();
+    if(/^https:\/\//i.test(u)) return true;
+    /* 本機測試允許 http://localhost / 127.0.0.1，正式伺服器必須 HTTPS */
+    return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u);
+  }
+  function setSyncStatus(txt){
+    var el = document.getElementById("syncStatus");
+    if(el) el.textContent = txt;
+  }
+  function syncStatusText(s){
+    if(!s.enabled) return "同步未開啟（不會連網）。";
+    if(s.lastSyncAt){
+      var d = new Date(s.lastSyncAt);
+      return "上次同步：" + fmtDate(d) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) +
+        (s.lastStatus ? "・" + s.lastStatus : "");
+    }
+    return s.lastStatus || "同步已開啟，尚未同步過。";
+  }
+  function readSyncUiInto(s){
+    var en = document.getElementById("syncEnabled");
+    var url = document.getElementById("syncUrl");
+    var code = document.getElementById("syncCode");
+    if(en) s.enabled = !!en.checked;
+    if(url) s.url = url.value.trim();
+    if(code) s.code = code.value;
+    return s;
+  }
+  /* 同步失敗要還原 flatten 寫進紀錄的 id／時間／指紋，本地資料不動 */
+  function snapshotSyncFields(){
+    var snap = [], seen = {};
+    DATA_IDS.forEach(function(cid){
+      ((state.cats[cid] || {}).items || []).forEach(function(item){
+        (item.records || []).forEach(function(rec){
+          if(rec.id && seen[rec.id]) return;
+          if(rec.id) seen[rec.id] = true;
+          snap.push({ rec: rec,
+            ids: Array.isArray(rec.syncIds) ? rec.syncIds.slice() : null,
+            ats: Array.isArray(rec.syncAts) ? rec.syncAts.slice() : null,
+            fps: Array.isArray(rec.syncFps) ? rec.syncFps.slice() : null });
+        });
+      });
+    });
+    return snap;
+  }
+  function restoreSyncFields(snap){
+    snap.forEach(function(x){
+      if(x.ids === null) delete x.rec.syncIds; else x.rec.syncIds = x.ids;
+      if(x.ats === null) delete x.rec.syncAts; else x.rec.syncAts = x.ats;
+      if(x.fps === null) delete x.rec.syncFps; else x.rec.syncFps = x.fps;
+    });
+  }
+  function syncFetch(url, code, method, body){
+    var opts = { method: method, headers: { "Authorization": "Bearer " + code } };
+    if(body !== undefined){
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    var ctl = null, timer = null;
+    if(window.AbortController){
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function(){ ctl.abort(); }, 20000);
+    }
+    return fetch(url, opts).then(function(res){
+      if(timer) clearTimeout(timer);
+      if(res.status === 401) throw new Error("配對碼不正確（伺服器回 401）");
+      if(!res.ok) throw new Error("伺服器回應錯誤（HTTP " + res.status + "）");
+      return res.json();
+    }, function(err){
+      if(timer) clearTimeout(timer);
+      throw err;
+    });
+  }
+  function runSyncNow(){
+    if(syncInFlight) return;
+    var s = readSyncUiInto(loadSyncSettings());
+    saveSyncSettings(s);
+    if(!s.enabled){ setSyncStatus("同步未開啟，先勾選「開啟同步」再按立即同步（不會連網）。"); return; }
+    if(!syncUrlOk(s.url)){ setSyncStatus("伺服器網址要填 https:// 開頭的網址。"); return; }
+    if(!s.code || s.code.length < 16){ setSyncStatus("配對碼至少要 16 字元，手錶那邊輸入同一組。"); return; }
+    if(typeof fetch !== "function"){ setSyncStatus("這個瀏覽器不支援同步連線。"); return; }
+    if(!flushEditing()){ setSyncStatus("有未儲存的變更還沒存好，請先檢查重量欄位再同步。"); return; }
+    var fp = syncSettingsFingerprint(s.url, s.code);
+    var known = (s.knownFor === fp) ? s.known : {};
+    var endpoint = syncEndpoint(s.url);
+    var snap = snapshotSyncFields();
+    syncInFlight = true;
+    setSyncStatus("同步中…");
+    syncFetch(endpoint, s.code, "GET").then(function(remoteJson){
+      if(!remoteJson || !Array.isArray(remoteJson.records)) throw new Error("伺服器回傳格式不對");
+      var now = Date.now();
+      var local = flattenStateForSync(state, now);
+      var tombstones = buildSyncTombstones(known, local.records, now);
+      var merged = mergeSyncRecords(mergeSyncRecords(local.records, tombstones), remoteJson.records);
+      return syncFetch(endpoint, s.code, "PUT", { records: merged }).then(function(finalJson){
+        if(!finalJson || !Array.isArray(finalJson.records)) throw new Error("伺服器回傳格式不對");
+        /* 先套在副本上，成功才換掉 state；失敗本地資料完全不動 */
+        var working = dedupedStateCopy();
+        var stats = applySyncRecordsToState(working, finalJson.records);
+        state = normalize(working);
+        syncSameNameItems();
+        ui.editing = null;
+        render();
+        saveNow();
+        var newKnown = {};
+        finalJson.records.forEach(function(r){ if(syncValidRecord(r)) newKnown[r.id] = syncCleanRecord(r); });
+        s.known = newKnown; s.knownFor = fp;
+        s.lastSyncAt = Date.now();
+        s.lastStatus = "成功（共 " + Object.keys(newKnown).length + " 筆" +
+          (stats.added ? "，新增 " + stats.added : "") +
+          (stats.updated ? "，更新 " + stats.updated : "") +
+          (stats.removed ? "，刪除 " + stats.removed : "") + "）";
+        saveSyncSettings(s);
+        setSyncStatus(syncStatusText(s));
+        showNotice("同步完成。" + s.lastStatus);
+      });
+    }).catch(function(err){
+      restoreSyncFields(snap);
+      var msg = (err && err.name === "AbortError") ? "連線逾時" :
+        (err && err.message ? err.message : "連不上伺服器");
+      s.lastStatus = "失敗：" + msg + "（本地資料沒有更動）";
+      saveSyncSettings(s);
+      setSyncStatus(syncStatusText(s) + " 本次" + s.lastStatus);
+      showNotice("同步失敗：" + msg + "。本地資料沒有更動。", true);
+    }).then(function(){ syncInFlight = false; });
+  }
+  (function initSyncUi(){
+    var en = document.getElementById("syncEnabled");
+    if(!en) return;
+    var s = loadSyncSettings();
+    en.checked = !!s.enabled;
+    document.getElementById("syncUrl").value = s.url || "";
+    document.getElementById("syncCode").value = s.code || "";
+    setSyncStatus(syncStatusText(s));
+    ["syncEnabled", "syncUrl", "syncCode"].forEach(function(id){
+      document.getElementById(id).addEventListener("change", function(){
+        var cur = readSyncUiInto(loadSyncSettings());
+        saveSyncSettings(cur);
+        setSyncStatus(syncStatusText(cur));
+      });
+    });
+    document.getElementById("syncBtn").addEventListener("click", runSyncNow);
+  })();
+  /* 供測試抽取核心函式用，不影響頁面行為 */
+  window.__fitnessSync = {
+    mergeSyncRecords: mergeSyncRecords,
+    flattenStateForSync: flattenStateForSync,
+    buildSyncTombstones: buildSyncTombstones,
+    applySyncRecordsToState: applySyncRecordsToState
+  };
 
   render();
   loadMediaFromIdb();
