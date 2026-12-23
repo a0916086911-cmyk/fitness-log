@@ -480,7 +480,7 @@
     <input id="syncCode" type="password" autocomplete="off" placeholder="配對碼（至少 16 字元，手錶輸入同一組）" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#2b2f3a);background:var(--surface,#1a1d24);color:inherit;font-size:16px;margin-bottom:8px">
     <button class="btn" id="syncBtn" type="button">立即同步</button>
     <p id="syncStatus" style="margin:8px 0 0;font-size:14px;opacity:.85">同步未開啟（不會連網）。</p>
-    <p style="margin:6px 0 0;font-size:13px;opacity:.7">只同步類別／項目／日期／重量／單位／下數，不送照片影片與備忘錄。未開啟時不會連網，課表照常用。</p>
+    <p style="margin:6px 0 0;font-size:13px;opacity:.7">只同步類別／項目／日期／重量／單位／下數，不送照片影片與備忘錄。開啟後每次打開課表會自動同步；未開啟時不會連網，課表照常用。</p>
   </div>
 
   <p class="foot-note" id="storageStatus">媒體儲存：檢查中…</p>
@@ -3438,10 +3438,13 @@
       throw err;
     });
   }
-  function runSyncNow(){
+  function runSyncNow(isAuto){
     if(syncInFlight) return;
     var s = readSyncUiInto(loadSyncSettings());
     saveSyncSettings(s);
+    /* 開啟課表自動同步：未開啟、沒配對碼或網址不對就直接跳過，零請求 */
+    if(isAuto && (!s.enabled || !syncUrlOk(s.url) || !s.code || s.code.length < 16 ||
+        typeof fetch !== "function")) return;
     if(!s.enabled){ setSyncStatus("同步未開啟，先勾選「開啟同步」再按立即同步（不會連網）。"); return; }
     if(!syncUrlOk(s.url)){ setSyncStatus("伺服器網址要填 https:// 開頭的網址。"); return; }
     if(!s.code || s.code.length < 16){ setSyncStatus("配對碼至少要 16 字元，手錶那邊輸入同一組。"); return; }
@@ -3479,7 +3482,7 @@
           (stats.removed ? "，刪除 " + stats.removed : "") + "）";
         saveSyncSettings(s);
         setSyncStatus(syncStatusText(s));
-        showNotice("同步完成。" + s.lastStatus);
+        if(!isAuto) showNotice("同步完成。" + s.lastStatus);
       });
     }).catch(function(err){
       restoreSyncFields(snap);
@@ -3506,7 +3509,9 @@
         setSyncStatus(syncStatusText(cur));
       });
     });
-    document.getElementById("syncBtn").addEventListener("click", runSyncNow);
+    document.getElementById("syncBtn").addEventListener("click", function(){ runSyncNow(false); });
+    /* 開啟課表自動同步：已開啟且有配對碼才跑，否則零請求（runSyncNow 內再擋一次） */
+    if(s.enabled && s.code && s.code.length >= 16 && syncUrlOk(s.url)) runSyncNow(true);
   })();
   /* 供測試抽取核心函式用，不影響頁面行為 */
   window.__fitnessSync = {
